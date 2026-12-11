@@ -203,8 +203,8 @@ def build_meadow(aspect):
         sx = wx / z
         sy = -0.02 + 0.35 / z            # proyeksi perspektif eye-level ke horizon
 
-        # Hindari menimpa tepat di tubuh & batang tulip utama agar struktur kelopak, batang & daun tetap terbaca jelas
-        if abs(sx - 0.03) < 0.075 and -0.02 < sy < 0.24:
+        # Hindari menimpa tepat di tubuh & batang tulip utama (skala lebih jauh & kecil)
+        if abs(sx - 0.03) < 0.048 and -0.01 < sy < 0.14:
             continue
         if abs(sx) > aspect * 0.55 or sy > 0.55:
             continue
@@ -241,10 +241,10 @@ def flower_layers(cols, rows, aspect):
     y_step = Y[1, 0] - Y[0, 0]
     x_lo = X[0, 0] - 0.5 * x_step
     y_lo = Y[0, 0] - 0.5 * y_step
-    tx_base, ty_flower = 0.03, 0.035
+    tx_base, ty_flower = 0.03, 0.018
 
     for sx, sy, z, kind, phase, sz in flowers:
-        cch, clum, ctag, cmask, cw_glow = front if z <= 2.70 else back
+        cch, clum, ctag, cmask, cw_glow = front if z <= 3.60 else back
         fx, fy = sx, sy
 
         bx = abs(sz) * 2.2 + 0.015
@@ -340,10 +340,10 @@ def frame(t, cols, rows, aspect):
     X, Y, rnd, hsh = grid(cols, rows, aspect)
     horizon_y = -0.03
 
-    # Posisi setangkai tulip 3D di tengah lapangan (kuncup agak kecil, batang jenjang terlihat jelas)
+    # Posisi setangkai tulip 3D lebih jauh & lebih kecil di tengah hamparan
     tx_base = 0.03
-    ty_flower = 0.035
-    ty_base = 0.235
+    ty_flower = 0.018
+    ty_base = 0.145
 
     # Progres pencahayaan tulip pink (0 = redup menyatu dgn malam, 1 = bercahaya terang)
     glimmer_k = smooth((t - GLIMMER_START) / 3.2)
@@ -532,98 +532,99 @@ def frame(t, cols, rows, aspect):
             hwin = hsh[t_y0:t_y1, t_x0:t_x1]
             mwin = tulip_obj_mask[t_y0:t_y1, t_x0:t_x1]
 
-            tulip_sway = 0.006 * math.sin(1.25 * t) + 0.002 * math.sin(2.6 * t)
+            tulip_sway = 0.004 * math.sin(1.25 * t) + 0.0015 * math.sin(2.6 * t)
 
-            # Batang Tulip Melengkung S-Curve Alami (lebih panjang, tebal & jelas)
-            in_t_stem_y = (Yt >= ty_flower + 0.050) & (Yt <= ty_base)
-            stem_prog = np.clip((Yt - (ty_flower + 0.050)) / (ty_base - (ty_flower + 0.050)), 0.0, 1.0)
-            stem_bend = 0.010 * np.sin(stem_prog * np.pi * 1.15)
+            # Batang Tulip Melengkung S-Curve Anggun (skala lebih kecil & jauh)
+            stem_top_y = ty_flower + 0.028
+            in_t_stem_y = (Yt >= stem_top_y) & (Yt <= ty_base)
+            stem_prog = np.clip((Yt - stem_top_y) / (ty_base - stem_top_y), 0.0, 1.0)
+            stem_bend = 0.004 * np.cos(stem_prog * np.pi) - 0.008 * np.sin(stem_prog * np.pi)
             stem_cx = tx_base + stem_bend + tulip_sway * ((1.0 - stem_prog) ** 1.35)
             stem_dx = Xt - stem_cx
-            stem_r = 0.0105 + 0.0026 * stem_prog
+            stem_r = 0.0045 + 0.0012 * stem_prog
             in_t_stem = in_t_stem_y & (np.abs(stem_dx) <= stem_r)
             stem_cyl = np.sqrt(np.maximum(0.0, 1.0 - np.clip(stem_dx / stem_r, -1.0, 1.0) ** 2))
-            stem_ch = np.where(stem_cyl > 0.55, np.where(tulip_sway > 0.002, AT["/"], AT["|"]), AT[":"])
+            stem_ch = np.where(stem_cyl > 0.55, np.where(tulip_sway > 0.0015, AT["/"], AT["|"]), AT[":"])
             cwin[in_t_stem] = stem_ch[in_t_stem]
             lwin[in_t_stem] = ((0.30 + 0.30 * stem_cyl) + 0.80 * tulip_glow)[in_t_stem]
             gwin[in_t_stem] = STEM_LIT
 
-            # Dua Daun Tulip Asimetris yang Melengkung Organik mengapit batang jenjang
+            # Dua Daun Tulip Panjang Diagonal (skala lebih kecil & jauh)
             leaf_specs = [
-                (-1.0, 0.135, 0.044, 0.013, 0.72),
-                (1.0, 0.105, 0.038, 0.011, 0.64),
+                # (side, anchor_prog, leaf_h, reach_x, max_w, arch_pow)
+                (-1.0, 0.62, 0.095, 0.046, 0.0085, 0.88),
+                (1.0, 0.86, 0.075, 0.044, 0.0078, 0.92),
             ]
-            for side, l_h, l_reach, l_maxw, l_arch in leaf_specs:
-                leaf_y_norm = np.clip((ty_base - Yt) / l_h, 0.0, 1.0)
-                in_leaf_y = (Yt >= ty_base - l_h) & (Yt <= ty_base)
-                leaf_wind = tulip_sway * (leaf_y_norm ** 1.3) * 0.9
-                leaf_cx = tx_base + side * (0.005 + l_reach * np.sin(leaf_y_norm * np.pi * l_arch)) + leaf_wind
-                leaf_w = l_maxw * np.sin(leaf_y_norm * np.pi) * (1.0 - 0.35 * leaf_y_norm) + 0.0022
+            for side, anchor_p, l_h, l_reach, l_maxw, l_arch in leaf_specs:
+                y_anchor = stem_top_y + anchor_p * (ty_base - stem_top_y)
+                x_anchor = tx_base + 0.004 * math.cos(anchor_p * math.pi) - 0.008 * math.sin(anchor_p * math.pi)
+                leaf_p = np.clip((y_anchor - Yt) / l_h, 0.0, 1.0)
+                in_leaf_y = (Yt >= y_anchor - l_h) & (Yt <= y_anchor)
+                leaf_wind = tulip_sway * (leaf_p ** 1.3) * 0.9
+                leaf_cx = x_anchor + side * (l_reach * (leaf_p ** l_arch)) + leaf_wind
+                leaf_w = l_maxw * np.sin((leaf_p ** 0.72) * np.pi) * (1.0 - 0.25 * leaf_p) + 0.0012
                 leaf_dx = Xt - leaf_cx
                 in_leaf = in_leaf_y & (np.abs(leaf_dx) <= leaf_w)
-                leaf_fold = 1.0 - np.abs(leaf_dx) / np.maximum(0.002, leaf_w)
+                leaf_fold = 1.0 - np.abs(leaf_dx) / np.maximum(0.0010, leaf_w)
                 leaf_ch_arr = np.where(
-                    leaf_y_norm > 0.62,
-                    AT["/"] if side < 0 else AT["\\"],
-                    np.where(leaf_fold > 0.55, AT["|"], AT[":"]),
+                    leaf_fold > 0.60,
+                    AT["\\"] if side < 0 else AT["/"],
+                    np.where(leaf_fold > 0.25, AT[":"], AT["."]),
                 )
                 cwin[in_leaf] = leaf_ch_arr[in_leaf]
-                lwin[in_leaf] = ((0.16 + 0.16 * leaf_fold) + 0.62 * tulip_glow)[in_leaf]
+                lwin[in_leaf] = ((0.18 + 0.18 * leaf_fold) + 0.62 * tulip_glow)[in_leaf]
                 gwin[in_leaf] = STEM_LIT
                 mwin |= in_leaf
 
-            # Kuncup / Kelopak Bunga Tulip 3D Organik (3 Kelopak Terpisah Jelas & Tidak Melebur)
-            cx_t = tx_base + tulip_sway
+            # Kuncup / Kelopak Bunga Tulip 3D (skala lebih kecil & jauh)
+            cx_t = tx_base + 0.004 + tulip_sway
             dy_raw = Yt - ty_flower
             dx_raw = Xt - cx_t
-            tilt = 0.070 + 0.040 * math.sin(1.25 * t - 0.35)
+            tilt = 0.20 + 0.04 * math.sin(1.25 * t - 0.35)
             ct, st_tilt = math.cos(tilt), math.sin(tilt)
             dx_t = dx_raw * ct + dy_raw * st_tilt
             dy_t = -dx_raw * st_tilt + dy_raw * ct
 
-            in_cup_y = (dy_t >= -0.080) & (dy_t <= 0.056)
-            h_norm = np.clip((0.056 - dy_t) / 0.138, 0.0, 1.0)
+            in_cup_y = (dy_t >= -0.044) & (dy_t <= 0.032)
+            h_norm = np.clip((0.032 - dy_t) / 0.076, 0.0, 1.0)
 
-            cup_w = 0.060 * np.sin(np.pi * (h_norm ** 0.50)) + 0.010 * (h_norm ** 1.4)
-            nx = np.clip(dx_t / np.maximum(0.0055, cup_w), -1.0, 1.0)
+            cup_w = 0.036 * np.sin(np.pi * (h_norm ** 0.46)) + 0.009 * (h_norm ** 1.3)
+            nx = np.clip(dx_t / np.maximum(0.003, cup_w), -1.0, 1.0)
 
-            # 3 Ujung Kelopak Organik Asimetris (lekukan antar kelopak lebih tegas agar struktur terbaca)
-            tip_center = -0.073 * np.exp(-(((nx - 0.04) / 0.38) ** 2))
-            tip_left = -0.062 * np.exp(-(((nx + 0.62) / 0.34) ** 2))
-            tip_right = -0.064 * np.exp(-(((nx - 0.64) / 0.34) ** 2))
-            top_bound = np.minimum(tip_center, np.minimum(tip_left, tip_right)) - 0.004
+            tip_left = -0.037 * np.exp(-(((nx + 0.56) / 0.42) ** 2))
+            tip_center = -0.040 * np.exp(-(((nx - 0.02) / 0.38) ** 2))
+            tip_right = -0.035 * np.exp(-(((nx - 0.60) / 0.44) ** 2))
+            top_bound = np.minimum(tip_center, np.minimum(tip_left, tip_right)) - 0.002
 
             in_tulip_petal = in_cup_y & (dy_t >= top_bound) & (np.abs(dx_t) <= cup_w)
 
-            ny = np.clip(dy_t / 0.072, -1.0, 1.0)
+            ny = np.clip(dy_t / 0.038, -1.0, 1.0)
             nz = np.sqrt(np.maximum(0.0, 1.0 - np.clip(nx ** 2 + 0.22 * (ny ** 2), 0.0, 1.0)))
 
-            # Lipatan 3 kelopak dibuat tegas agar batas kelopak kiri, tengah, dan kanan terlihat jelas
-            fold_l = np.exp(-(((nx + 0.38) / 0.062) ** 2))
-            fold_r = np.exp(-(((nx - 0.40) / 0.062) ** 2))
-            petal_seam = (fold_l + fold_r) * 0.72 * smooth((h_norm - 0.12) / 0.50)
-            petal_vein = 0.07 * np.sin(nx * 24.0 + h_norm * 3.0)
+            fold_l = np.exp(-(((nx + 0.34) / 0.075) ** 2))
+            fold_r = np.exp(-(((nx - 0.36) / 0.075) ** 2))
+            petal_seam = (fold_l + fold_r) * 0.48 * smooth((h_norm - 0.14) / 0.55)
+            petal_vein = 0.05 * np.sin(nx * 22.0 + h_norm * 3.0)
 
             moon_diff = np.clip(nx * 0.52 + ny * -0.45 + nz * 0.72, 0.0, 1.0)
-            moon_rim = (1.0 - nz) ** 2.2 * np.clip(nx * 0.6 - ny * 0.4, 0.0, 1.0)
+            moon_rim = (1.0 - nz) ** 2.0 * np.clip(nx * 0.5 - ny * 0.5, 0.0, 1.0)
+            top_rim_glow = smooth((h_norm - 0.72) / 0.28) * 0.35
 
-            core_dist = np.hypot((dx_t - 0.0015) * 1.15, (dy_t - 0.003) * 0.90)
-            core_intensity = np.exp(-((core_dist / 0.038) ** 1.7))
+            core_dist = np.hypot((dx_t - 0.0015) * 1.10, (dy_t + 0.0015) * 0.90)
+            core_intensity = np.exp(-((core_dist / 0.023) ** 1.7))
 
-            # Sebelum bercahaya: struktur kelopak tetap terbaca (lebih kontras);
-            # Setelah bercahaya: kelopak punya gradasi & kontur tajam tanpa melebur jadi bulatan
-            unlit_3d = (0.17 + 0.16 * moon_diff + 0.14 * moon_rim) * (1.0 - 0.50 * petal_seam)
-            lit_3d = (0.66 + 0.42 * nz + 0.68 * core_intensity + 0.24 * moon_rim + petal_vein) * (1.0 - 0.46 * petal_seam)
+            unlit_3d = (0.18 + 0.16 * moon_diff + 0.14 * moon_rim) * (1.0 - 0.40 * petal_seam)
+            lit_3d = (0.64 + 0.38 * nz + 0.62 * core_intensity + top_rim_glow + 0.20 * moon_rim + petal_vein) * (1.0 - 0.36 * petal_seam)
 
             petal_lum = unlit_3d * (1.0 - 0.6 * tulip_glow) + lit_3d * tulip_glow
 
-            is_petal_edge = in_tulip_petal & ((np.abs(nx) > 0.74) | (dy_t < top_bound + 0.008))
-            is_seam_line = in_tulip_petal & (petal_seam > 0.34) & (h_norm > 0.18)
+            is_petal_edge = in_tulip_petal & ((np.abs(nx) > 0.80) | (dy_t < top_bound + 0.006))
+            is_seam_line = in_tulip_petal & (petal_seam > 0.28) & (h_norm > 0.20)
             petal_level = np.clip((petal_lum * 2.8).astype(int), 0, 3)
             petal_char = FILL[petal_level, (hwin + (Xt * 15 + Yt * 24 + t * 2).astype(int)) % 12]
             petal_char = np.where(is_seam_line, np.where(nx < 0, AT["("], AT[")"]), petal_char)
             petal_char = np.where(is_petal_edge, tangent_letter(-dx_t, dy_t), petal_char)
-            petal_char = np.where(in_tulip_petal & (core_intensity > 0.74) & (tulip_glow > 0.55) & ~is_seam_line, AT["@"], petal_char)
+            petal_char = np.where(in_tulip_petal & (core_intensity > 0.76) & (tulip_glow > 0.55) & ~is_seam_line, AT["@"], petal_char)
 
             cwin[in_tulip_petal] = petal_char[in_tulip_petal]
             lwin[in_tulip_petal] = np.clip(petal_lum, 0.0, 1.48)[in_tulip_petal]
@@ -633,9 +634,9 @@ def frame(t, cols, rows, aspect):
                 tulip_glow < 0.15,
                 TULIP_DARK,
                 np.where(
-                    (core_intensity > 0.60) & (tulip_glow > 0.55),
+                    ((core_intensity > 0.62) | (h_norm > 0.84)) & (tulip_glow > 0.55),
                     TULIP_CORE,
-                    np.where(((np.abs(nx) < 0.50) | (h_norm > 0.72)) & (tulip_glow > 0.35), TULIP_ROSE, TULIP_PINK),
+                    np.where(((np.abs(nx) < 0.52) | (h_norm > 0.68)) & (tulip_glow > 0.35), TULIP_ROSE, TULIP_PINK),
                 ),
             )
             gwin[in_tulip_petal] = tulip_tag[in_tulip_petal]
@@ -715,7 +716,7 @@ TITLE = "ASCII - Ajetz_"
 SIGN = "@aidildn_ · 2026"
 SUBTITLE = "Pink Tulip in the Night Meadow · Short Video"
 
-CW, CH, FONT_PX = 7, 11, 12
+CW, CH, FONT_PX = 5, 8, 9
 W, H = 1440, 720
 COLS, ROWS = W // CW, H // CH
 ASPECT = (COLS * CW) / (ROWS * CH)
