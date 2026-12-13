@@ -77,60 +77,52 @@ class TulipSpec3D:
     hue_shift: float
 
 
+# Tall portrait composition with bouquet anchored at the very bottom edge (row = rows - 1)
 BOUQUET_3D: list[TulipSpec3D] = [
-    # 1. Center hero tulip (tallest, prominent chalice)
+    # 1. Tall upper-center hero tulip
     TulipSpec3D(
-        base_xyz=(-0.02, -0.04, -0.18),
-        ctrl_xyz=(0.02, 0.00, 0.44),
-        tip_xyz=(0.04, 0.06, 0.98),
-        scale=1.14, tilt_x_deg=-8.0, tilt_y_deg=8.0,
-        openness=0.80, rot_offset_deg=15.0,
-        sway_amp=0.032, sway_freq=1.15, sway_phase=0.0, hue_shift=0.0,
+        base_xyz=(0.00, -0.02, -1.42),
+        ctrl_xyz=(0.04, 0.00, -0.22),
+        tip_xyz=(0.08, 0.04, 0.72),
+        scale=1.18, tilt_x_deg=-10.0, tilt_y_deg=10.0,
+        openness=0.60, rot_offset_deg=24.0,
+        sway_amp=0.028, sway_freq=1.12, sway_phase=0.0, hue_shift=0.0,
     ),
-    # 2. Upper-left tall tulip
+    # 2. Tall upper-left tulip (leaning gracefully left)
     TulipSpec3D(
-        base_xyz=(-0.06, -0.08, -0.18),
-        ctrl_xyz=(-0.26, -0.08, 0.40),
-        tip_xyz=(-0.54, -0.08, 0.86),
-        scale=1.02, tilt_x_deg=-4.0, tilt_y_deg=-22.0,
-        openness=0.76, rot_offset_deg=42.0,
-        sway_amp=0.038, sway_freq=1.02, sway_phase=1.3, hue_shift=-0.12,
+        base_xyz=(-0.05, -0.06, -1.42),
+        ctrl_xyz=(-0.22, -0.06, -0.18),
+        tip_xyz=(-0.44, -0.04, 0.80),
+        scale=1.12, tilt_x_deg=-6.0, tilt_y_deg=-24.0,
+        openness=0.54, rot_offset_deg=48.0,
+        sway_amp=0.032, sway_freq=1.00, sway_phase=1.3, hue_shift=-0.10,
     ),
-    # 3. Upper-right tall tulip
+    # 3. Upper-right tulip (leaning right)
     TulipSpec3D(
-        base_xyz=(0.05, -0.06, -0.18),
-        ctrl_xyz=(0.28, -0.02, 0.38),
-        tip_xyz=(0.56, 0.04, 0.84),
-        scale=1.00, tilt_x_deg=-6.0, tilt_y_deg=24.0,
-        openness=0.78, rot_offset_deg=-20.0,
-        sway_amp=0.036, sway_freq=1.24, sway_phase=2.5, hue_shift=0.14,
+        base_xyz=(0.04, -0.04, -1.42),
+        ctrl_xyz=(0.24, -0.02, -0.24),
+        tip_xyz=(0.48, 0.02, 0.56),
+        scale=1.08, tilt_x_deg=-12.0, tilt_y_deg=26.0,
+        openness=0.66, rot_offset_deg=-16.0,
+        sway_amp=0.030, sway_freq=1.22, sway_phase=2.5, hue_shift=0.12,
     ),
-    # 4. Far-left lower tulip (mid-background)
+    # 4. Mid-left lower tulip
     TulipSpec3D(
-        base_xyz=(-0.08, -0.12, -0.18),
-        ctrl_xyz=(-0.44, -0.20, 0.22),
-        tip_xyz=(-0.78, -0.24, 0.50),
-        scale=0.90, tilt_x_deg=-2.0, tilt_y_deg=-30.0,
-        openness=0.72, rot_offset_deg=58.0,
-        sway_amp=0.030, sway_freq=0.95, sway_phase=3.7, hue_shift=0.18,
+        base_xyz=(-0.06, 0.02, -1.42),
+        ctrl_xyz=(-0.24, 0.10, -0.50),
+        tip_xyz=(-0.42, 0.16, 0.10),
+        scale=1.06, tilt_x_deg=-10.0, tilt_y_deg=-32.0,
+        openness=0.56, rot_offset_deg=60.0,
+        sway_amp=0.024, sway_freq=0.95, sway_phase=3.7, hue_shift=0.16,
     ),
-    # 5. Lower-left foreground tulip
+    # 5. Lower-right foreground tulip (tilted forward, showing dark inner bowl + pistil)
     TulipSpec3D(
-        base_xyz=(-0.04, 0.04, -0.18),
-        ctrl_xyz=(-0.20, 0.18, 0.16),
-        tip_xyz=(-0.34, 0.32, 0.42),
-        scale=0.92, tilt_x_deg=-14.0, tilt_y_deg=-16.0,
-        openness=0.76, rot_offset_deg=8.0,
-        sway_amp=0.028, sway_freq=1.32, sway_phase=4.6, hue_shift=-0.08,
-    ),
-    # 6. Lower-right foreground tulip (tilted toward camera, showing chalice interior)
-    TulipSpec3D(
-        base_xyz=(0.04, 0.04, -0.18),
-        ctrl_xyz=(0.20, 0.20, 0.16),
-        tip_xyz=(0.36, 0.34, 0.44),
-        scale=0.95, tilt_x_deg=-16.0, tilt_y_deg=18.0,
-        openness=0.84, rot_offset_deg=28.0,
-        sway_amp=0.030, sway_freq=1.18, sway_phase=5.4, hue_shift=0.08,
+        base_xyz=(0.03, 0.04, -1.42),
+        ctrl_xyz=(0.18, 0.14, -0.56),
+        tip_xyz=(0.30, 0.24, -0.02),
+        scale=1.06, tilt_x_deg=-24.0, tilt_y_deg=16.0,
+        openness=0.76, rot_offset_deg=12.0,
+        sway_amp=0.024, sway_freq=1.18, sway_phase=5.0, hue_shift=-0.06,
     ),
 ]
 
@@ -146,22 +138,22 @@ class LeafSpec3D:
 
 
 LEAVES_3D: list[LeafSpec3D] = [
-    # Broad lanceolate sweeping outer-left ribbon leaf
-    LeafSpec3D((-0.06, -0.06, -0.14), (-0.42, -0.04, 0.24), (-0.82, 0.04, 0.34), 0.165, 0.04, 0.4),
-    # Broad lanceolate sweeping outer-right ribbon leaf
-    LeafSpec3D((0.06, -0.04, -0.14), (0.44, 0.00, 0.26), (0.84, 0.10, 0.32), 0.160, 0.02, 1.8),
-    # Tall back-left leaf framing upper-left bud base
-    LeafSpec3D((-0.04, -0.10, -0.12), (-0.28, -0.18, 0.42), (-0.48, -0.22, 0.68), 0.135, 0.00, 2.9),
-    # Tall back-right leaf framing upper-right bud base
-    LeafSpec3D((0.04, -0.10, -0.12), (0.30, -0.16, 0.40), (0.50, -0.18, 0.66), 0.132, 0.05, 4.1),
-    # Foreground left broad arching leaf
-    LeafSpec3D((-0.05, 0.02, -0.16), (-0.32, 0.24, 0.12), (-0.64, 0.40, 0.08), 0.155, 0.08, 0.9),
-    # Foreground right broad arching leaf
-    LeafSpec3D((0.04, 0.02, -0.16), (0.30, 0.26, 0.10), (0.62, 0.42, 0.06), 0.152, 0.06, 3.3),
-    # Center-left upright clasping leaf touching lower center bud
-    LeafSpec3D((-0.02, 0.00, -0.12), (-0.14, 0.10, 0.30), (-0.18, 0.16, 0.62), 0.128, 0.10, 2.1),
-    # Center-right upright clasping leaf
-    LeafSpec3D((0.02, 0.00, -0.12), (0.14, 0.12, 0.28), (0.20, 0.18, 0.58), 0.125, 0.08, 5.0),
+    # Broad lanceolate sweeping outer-left leaf rising from bottom edge
+    LeafSpec3D((-0.05, -0.02, -1.42), (-0.30, 0.00, -0.36), (-0.58, 0.06, 0.16), 0.130, 0.08, 0.4),
+    # Broad lanceolate sweeping outer-right leaf rising from bottom edge
+    LeafSpec3D((0.05, -0.02, -1.42), (0.32, 0.02, -0.38), (0.60, 0.08, 0.08), 0.126, 0.06, 1.8),
+    # Tall inner-left leaf framing upper stems
+    LeafSpec3D((-0.03, -0.06, -1.42), (-0.18, -0.06, -0.20), (-0.30, -0.08, 0.36), 0.110, 0.04, 2.9),
+    # Tall inner-right leaf framing upper stems
+    LeafSpec3D((0.03, -0.06, -1.42), (0.18, -0.04, -0.22), (0.32, -0.04, 0.32), 0.106, 0.08, 4.1),
+    # Foreground left low arching leaf anchoring at bottom edge
+    LeafSpec3D((-0.04, 0.04, -1.44), (-0.26, 0.16, -0.68), (-0.54, 0.24, -0.34), 0.135, 0.10, 0.9),
+    # Foreground right low arching leaf anchoring at bottom edge
+    LeafSpec3D((0.04, 0.04, -1.44), (0.26, 0.18, -0.70), (0.54, 0.26, -0.36), 0.132, 0.08, 3.3),
+    # Center-left clasping leaf
+    LeafSpec3D((-0.01, 0.02, -1.42), (-0.10, 0.08, -0.36), (-0.14, 0.12, 0.20), 0.104, 0.12, 2.1),
+    # Center-right clasping leaf
+    LeafSpec3D((0.02, 0.02, -1.42), (0.10, 0.10, -0.38), (0.16, 0.14, 0.16), 0.100, 0.10, 5.0),
 ]
 
 
@@ -255,7 +247,8 @@ class TulipSceneRenderer:
     def __init__(self, cols: int, rows: int, char_aspect: float) -> None:
         self.cols = cols
         self.rows = rows
-        self.cam = Camera3D(elev_deg=60.0, cam_dist=2.45, look_at=(0.0, 0.02, 0.36), focal=1.95)
+        # Tall portrait framing: stems reach bottom edge (row=rows-1) with headroom above
+        self.cam = Camera3D(elev_deg=18.0, cam_dist=3.05, look_at=(0.0, 0.0, -0.04), focal=2.12)
 
         aspect = (cols * char_aspect) / float(rows)
         self.ys = np.linspace(-1.0, 1.0, rows, dtype=np.float32)
@@ -329,7 +322,8 @@ class TulipSceneRenderer:
     ) -> None:
         p0 = np.array(spec.base_xyz, dtype=np.float32)
         p1 = np.array(spec.ctrl_xyz, dtype=np.float32) + np.array([sway_x * 0.45, sway_y * 0.45, 0.0], dtype=np.float32)
-        p2 = np.array(spec.tip_xyz, dtype=np.float32) + np.array([sway_x, sway_y, 0.0], dtype=np.float32)
+        # End stem 0.048 units below bud base for a crisp visible gap between stem and rounded U-cup
+        p2 = np.array(spec.tip_xyz, dtype=np.float32) + np.array([sway_x, sway_y, -0.048], dtype=np.float32)
 
         ts = self.curve_ts
         omt = 1.0 - ts
@@ -357,8 +351,8 @@ class TulipSceneRenderer:
         best_t = ts[idx, 0]
         best_depth = depth[idx]
 
-        # World radius ~0.042 -> sturdy 4-6 char wide cylindrical stem
-        world_r = (0.042 - 0.007 * best_t) * (0.90 + 0.10 * spec.scale)
+        # Solid continuous 3-4 char stem contrasting cleanly with wide rounded bud base
+        world_r = (0.036 - 0.004 * best_t) * (0.90 + 0.10 * spec.scale)
         screen_r = (world_r / best_depth) * self.cam.focal
         mask = min_dist <= screen_r
         if not np.any(mask):
@@ -376,8 +370,8 @@ class TulipSceneRenderer:
         nz = np.sqrt(np.maximum(0.05, 1.0 - nx * nx))
         ndotl = np.maximum(0.0, nx * light_dir[0] + nz * light_dir[2])
 
-        # Depth fog darkening toward the bottom of the screen
-        fog = depth_fog_factor(best_depth, d_near=2.10, rate=0.78) * (0.28 + 0.72 * smoothstep(0.0, 0.38, best_t))
+        # Visible all the way down to the bottom border with subtle depth darkening
+        fog = depth_fog_factor(best_depth, d_near=3.35, rate=0.32) * (0.48 + 0.52 * smoothstep(0.0, 0.20, best_t))
         lum = np.clip((0.20 + 0.65 * ndotl) * fog, 0.05, 0.90)
         rgb = BG_RGB + (shade_green_3stop(lum) - BG_RGB) * fog[..., None]
 
@@ -451,7 +445,7 @@ class TulipSceneRenderer:
         vein = 0.06 * np.sin(norm_w * 14.0)
         center_rib = np.exp(-((norm_w * 4.5) ** 2)) * 0.22
 
-        fog = depth_fog_factor(best_depth, d_near=2.10, rate=0.75) * (0.26 + 0.74 * smoothstep(0.0, 0.28, best_t))
+        fog = depth_fog_factor(best_depth, d_near=3.35, rate=0.32) * (0.45 + 0.55 * smoothstep(0.0, 0.18, best_t))
         lum = np.clip((0.18 + leaf.bright_bias + 0.54 * ndotl + center_rib + vein) * fog, 0.05, 0.94)
         rgb = BG_RGB + (shade_green_3stop(lum) - BG_RGB) * fog[..., None]
 
@@ -475,22 +469,23 @@ class TulipSceneRenderer:
         rot_m = _rotation_matrix_xy(tx_deg, ty_deg)
         origin = np.array(spec.tip_xyz, dtype=np.float32) + np.array([sway_x, sway_y, 0.0], dtype=np.float32)
 
-        # Plump rounded goblet proportions
-        bud_h = 0.255 * spec.scale
-        bud_r = 0.185 * spec.scale
+        # Plump rounded goblet matching reference: wide U-bottom, 3 scalloped upper lobes
+        bud_h = 0.31 * spec.scale
+        bud_r = 0.178 * spec.scale
         uu, vv = self.uu, self.vv
 
         # Shimmer pulse rippling gently across petals
         shimmer = 0.045 * np.sin(t_anim * 2.0 + spec.sway_phase + vv * 5.0 + uu * 3.0)
 
-        # 6 broad concave overlapping petals (3 inner + 3 outer) with soft notched rim
+        # 6 concave overlapping petals: taller inner 3 + slightly lower cupping outer 3
+        # Creates the characteristic 3-lobed scalloped tulip crown & dark petal crevices
         whorl = [
-            (0.0 + spec.rot_offset_deg, 0.82, 1.03, 68.0, 0.00),
-            (120.0 + spec.rot_offset_deg, 0.82, 1.03, 68.0, 0.00),
-            (240.0 + spec.rot_offset_deg, 0.82, 1.03, 68.0, 0.00),
-            (60.0 + spec.rot_offset_deg, 1.02, 0.94, 74.0, 0.08),
-            (180.0 + spec.rot_offset_deg, 1.02, 0.94, 74.0, 0.08),
-            (300.0 + spec.rot_offset_deg, 1.02, 0.94, 74.0, 0.08),
+            (0.0 + spec.rot_offset_deg, 0.86, 1.07, 62.0, 0.00),
+            (120.0 + spec.rot_offset_deg, 0.86, 1.07, 62.0, 0.00),
+            (240.0 + spec.rot_offset_deg, 0.86, 1.07, 62.0, 0.00),
+            (60.0 + spec.rot_offset_deg, 1.02, 0.90, 68.0, 0.06),
+            (180.0 + spec.rot_offset_deg, 1.02, 0.90, 68.0, 0.06),
+            (300.0 + spec.rot_offset_deg, 1.02, 0.90, 68.0, 0.06),
         ]
 
         for phi_deg, r_mult, h_mult, span_deg, flare_extra in whorl:
@@ -498,11 +493,11 @@ class TulipSceneRenderer:
             half_span = math.radians(span_deg)
             angle = phi0 + uu * half_span * self.w_prof
 
-            # Plump goblet profile: wide rounded lower bowl, curving slightly inward at top tips
-            inward_cup = -0.14 * (vv ** 2.3)
-            open_flare = (spec.openness + flare_extra) * (vv ** 1.45) * 0.24
-            bowl_r = bud_r * r_mult * (0.30 + 0.84 * np.sin(math.pi * 0.54 * vv) + open_flare + inward_cup)
-            petal_r = bowl_r * (1.0 - 0.10 * (uu * uu))
+            # Wide rounded U-bottom immediately above the stem gap, curving gently inward at top tips
+            inward_cup = -0.18 * (vv ** 2.2)
+            open_flare = (spec.openness + flare_extra) * (vv ** 1.45) * 0.22
+            bowl_r = bud_r * r_mult * (0.44 + 0.74 * (np.sin(math.pi * 0.52 * vv) ** 0.55) + open_flare + inward_cup)
+            petal_r = bowl_r * (1.0 - 0.12 * (uu * uu))
 
             lx = petal_r * np.cos(angle)
             ly = petal_r * np.sin(angle)
@@ -529,8 +524,8 @@ class TulipSceneRenderer:
             rim_hl = fresnel * smoothstep(0.35, 0.98, vv) * 0.48
             tip_edge = smoothstep(0.84, 1.0, vv) * 0.20
 
-            # Darker inner throat cavity so 60° top-down view clearly reads the cup depth
-            inner_cavity = np.where(is_inner, 0.08 + 0.22 * (vv ** 1.3), 0.16)
+            # Richer velvet base on outer cup so lower belly stays lush dusty rose
+            inner_cavity = np.where(is_inner, 0.10 + 0.22 * (vv ** 1.3), 0.22)
             lum = np.clip(
                 (inner_cavity + 0.52 * ndotl + rim_hl + tip_edge + 0.04 * self.vein_pattern + shimmer)
                 * self.edge_crevice,
@@ -540,7 +535,7 @@ class TulipSceneRenderer:
 
             rgb = shade_pink_5stop(lum, hue_shift=spec.hue_shift)
             sx, sy, depth = self.cam.project(pts_world)
-            fog = depth_fog_factor(depth, d_near=2.25, rate=0.35)
+            fog = depth_fog_factor(depth, d_near=3.45, rate=0.30)
             rgb = BG_RGB + (rgb - BG_RGB) * fog[..., None]
             lum = lum * fog
 
@@ -568,8 +563,8 @@ class TulipSceneRenderer:
         self.lum_buf[:] = 0.0
         self.z_buf[:] = 1e6
 
-        # Upper-front-left directional light
-        light_dir = np.array([-0.42, 0.48, 0.77], dtype=np.float32)
+        # Upper-front-left directional light so tulip bellies & petals catch soft velvet highlights
+        light_dir = np.array([-0.38, 0.68, 0.63], dtype=np.float32)
         light_dir /= np.linalg.norm(light_dir)
 
         # Compute per-tulip organic wind sway once
@@ -692,9 +687,9 @@ def compose_ascii_pixels(
 
 
 def run_pygame_app(
-    cols: int = 152,
-    rows: int = 112,
-    font_size: int = 10,
+    cols: int = 128,
+    rows: int = 136,
+    font_size: int = 9,
     charset_name: str = "shader",
 ) -> None:
     pygame.init()
@@ -706,9 +701,9 @@ def run_pygame_app(
     masks, char_w, char_h = build_glyph_atlas(CHARSETS[charset_keys[charset_idx]], font_size=font_size)
     art_w = cols * char_w
     art_h = rows * char_h
-    pad_x, pad_y = 16, 16
+    pad_x, pad_top, pad_bottom = 16, 16, 0
     win_w = art_w + pad_x * 2
-    win_h = art_h + pad_y * 2
+    win_h = art_h + pad_top + pad_bottom
 
     # Fit nicely to desktop resolution if needed
     info = pygame.display.Info()
@@ -779,7 +774,7 @@ def run_pygame_app(
             target_surf = main_surf
 
         dx_off = int(pad_x * scale)
-        dy_off = int(pad_y * scale)
+        dy_off = int(pad_top * scale)
         screen.blit(target_surf, (dx_off, dy_off))
 
         if glow_enabled:
@@ -806,9 +801,9 @@ def run_pygame_app(
 
 def save_static_png(
     output_path: str,
-    cols: int = 152,
-    rows: int = 112,
-    font_size: int = 10,
+    cols: int = 128,
+    rows: int = 136,
+    font_size: int = 9,
     charset_name: str = "shader",
 ) -> None:
     os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -822,7 +817,7 @@ def save_static_png(
     pixels_wh3 = compose_ascii_pixels(lum_grid, rgb_grid, masks)
     pygame.surfarray.blit_array(main_surf, pixels_wh3)
 
-    out_surf = pygame.Surface((art_w + 32, art_h + 32))
+    out_surf = pygame.Surface((art_w + 32, art_h + 16))
     out_surf.fill((int(BG_RGB[0]), int(BG_RGB[1]), int(BG_RGB[2])))
     out_surf.blit(main_surf, (16, 16))
 
@@ -878,9 +873,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="3D Colored ASCII Art: Pink Tulip Bouquet (60° High-Angle, 30-60 FPS)"
     )
-    parser.add_argument("--cols", type=int, default=152, help="ASCII grid width (default: 152)")
-    parser.add_argument("--rows", type=int, default=112, help="ASCII grid height (default: 112)")
-    parser.add_argument("--font-size", type=int, default=10, help="Monospace font size in px (default: 10)")
+    parser.add_argument("--cols", type=int, default=128, help="ASCII grid width (default: 128)")
+    parser.add_argument("--rows", type=int, default=136, help="ASCII grid height (default: 136)")
+    parser.add_argument("--font-size", type=int, default=9, help="Monospace font size in px (default: 9)")
     parser.add_argument(
         "--charset",
         choices=list(CHARSETS.keys()),
