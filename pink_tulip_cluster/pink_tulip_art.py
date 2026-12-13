@@ -29,28 +29,32 @@ import pygame
 # Constants & Palettes
 # ---------------------------------------------------------------------------
 
-BG_RGB = np.array([8.0, 10.0, 15.0], dtype=np.float32)  # #080A0F
+BG_RGB = np.array([5.0, 5.0, 7.0], dtype=np.float32)  # #050507
 
 CHARSETS = {
-    "shader": " .,:;+xX35hsMHG#%&@",
+    "shader": " .:x35SXHWM#@",
     "classic": " .:-=+*#%@",
     "block": " ░▒▓█",
 }
 
-# 5-Stop Pink Petal Palette
-PINK_STOPS = np.array([0.00, 0.25, 0.54, 0.80, 1.00], dtype=np.float32)
+# 5-Stop Muted Velvet Dusty Rose / Soft Mauve Pink Palette
+PINK_STOPS = np.array([0.00, 0.24, 0.52, 0.80, 1.00], dtype=np.float32)
 PINK_COLORS = np.array([
-    [74.0, 18.0, 48.0],    # #4A1230 - Inner shadow / petal crevice
-    [140.0, 29.0, 82.0],   # #8C1D52 - Mid-shadow
-    [217.0, 56.0, 120.0],  # #D93878 - Base rose pink
-    [255.0, 133.0, 179.0], # #FF85B3 - Glowing pastel pink highlight
-    [255.0, 227.0, 238.0], # #FFE3EE - Thin reddish-white rim highlight
+    [74.0, 25.0, 44.0],    # #4A192C - Deep burgundy (inner shadow / crevice)
+    [122.0, 48.0, 78.0],   # #7A304E - Plum rose (mid-shadow)
+    [184.0, 92.0, 126.0],  # #B85C7E - Dusty rose pink (base)
+    [223.0, 155.0, 179.0], # #DF9BB3 - Soft pastel pink (lit)
+    [245.0, 208.0, 222.0], # #F5D0DE - Reddish-white blush (peak highlight)
 ], dtype=np.float32)
 
-# Stem & Leaf Palette
-GREEN_DARK = np.array([14.0, 48.0, 36.0], dtype=np.float32)   # #0E3024
-GREEN_MID = np.array([31.0, 107.0, 78.0], dtype=np.float32)   # #1F6B4E
-GREEN_VEIN = np.array([61.0, 168.0, 119.0], dtype=np.float32) # #3DA877
+# Soft Olive-Yellow Pistil / Stamen Accent
+PISTIL_DARK = np.array([142.0, 150.0, 59.0], dtype=np.float32)  # #8E963B
+PISTIL_LIGHT = np.array([176.0, 184.0, 82.0], dtype=np.float32) # #B0B852
+
+# Natural Sage & Moss Green Palette
+GREEN_DARK = np.array([27.0, 48.0, 34.0], dtype=np.float32)    # #1B3022 - Dark pine
+GREEN_MID = np.array([62.0, 99.0, 67.0], dtype=np.float32)     # #3E6343 - Moss green
+GREEN_VEIN = np.array([115.0, 150.0, 91.0], dtype=np.float32)  # #73965B - Warm sage / light olive
 
 
 # ---------------------------------------------------------------------------
@@ -142,22 +146,22 @@ class LeafSpec3D:
 
 
 LEAVES_3D: list[LeafSpec3D] = [
-    # Sweeping wide outer-left ribbon leaf
-    LeafSpec3D((-0.06, -0.06, -0.12), (-0.42, -0.04, 0.26), (-0.82, 0.04, 0.34), 0.115, 0.04, 0.4),
-    # Sweeping wide outer-right ribbon leaf
-    LeafSpec3D((0.06, -0.04, -0.12), (0.44, 0.00, 0.28), (0.84, 0.10, 0.32), 0.112, 0.02, 1.8),
-    # Tall back-left ribbon leaf
-    LeafSpec3D((-0.04, -0.10, -0.10), (-0.26, -0.22, 0.38), (-0.42, -0.34, 0.56), 0.095, -0.02, 2.9),
-    # Tall back-right ribbon leaf
-    LeafSpec3D((0.04, -0.10, -0.10), (0.28, -0.20, 0.36), (0.44, -0.30, 0.54), 0.092, 0.05, 4.1),
-    # Foreground left low arching ribbon
-    LeafSpec3D((-0.05, 0.02, -0.14), (-0.30, 0.24, 0.12), (-0.60, 0.40, 0.10), 0.110, 0.08, 0.9),
-    # Foreground right low arching ribbon
-    LeafSpec3D((0.04, 0.02, -0.14), (0.28, 0.26, 0.10), (0.58, 0.42, 0.08), 0.108, 0.06, 3.3),
-    # Center-left upright clasping leaf
-    LeafSpec3D((-0.02, 0.00, -0.10), (-0.14, 0.12, 0.26), (-0.22, 0.20, 0.44), 0.088, 0.10, 2.1),
+    # Broad lanceolate sweeping outer-left ribbon leaf
+    LeafSpec3D((-0.06, -0.06, -0.14), (-0.42, -0.04, 0.24), (-0.82, 0.04, 0.34), 0.165, 0.04, 0.4),
+    # Broad lanceolate sweeping outer-right ribbon leaf
+    LeafSpec3D((0.06, -0.04, -0.14), (0.44, 0.00, 0.26), (0.84, 0.10, 0.32), 0.160, 0.02, 1.8),
+    # Tall back-left leaf framing upper-left bud base
+    LeafSpec3D((-0.04, -0.10, -0.12), (-0.28, -0.18, 0.42), (-0.48, -0.22, 0.68), 0.135, 0.00, 2.9),
+    # Tall back-right leaf framing upper-right bud base
+    LeafSpec3D((0.04, -0.10, -0.12), (0.30, -0.16, 0.40), (0.50, -0.18, 0.66), 0.132, 0.05, 4.1),
+    # Foreground left broad arching leaf
+    LeafSpec3D((-0.05, 0.02, -0.16), (-0.32, 0.24, 0.12), (-0.64, 0.40, 0.08), 0.155, 0.08, 0.9),
+    # Foreground right broad arching leaf
+    LeafSpec3D((0.04, 0.02, -0.16), (0.30, 0.26, 0.10), (0.62, 0.42, 0.06), 0.152, 0.06, 3.3),
+    # Center-left upright clasping leaf touching lower center bud
+    LeafSpec3D((-0.02, 0.00, -0.12), (-0.14, 0.10, 0.30), (-0.18, 0.16, 0.62), 0.128, 0.10, 2.1),
     # Center-right upright clasping leaf
-    LeafSpec3D((0.02, 0.00, -0.10), (0.14, 0.14, 0.24), (0.22, 0.22, 0.40), 0.086, 0.08, 5.0),
+    LeafSpec3D((0.02, 0.00, -0.12), (0.14, 0.12, 0.28), (0.20, 0.18, 0.58), 0.125, 0.08, 5.0),
 ]
 
 
@@ -353,8 +357,8 @@ class TulipSceneRenderer:
         best_t = ts[idx, 0]
         best_depth = depth[idx]
 
-        # World radius ~0.036 -> 4-6 characters wide at 168 cols
-        world_r = (0.038 - 0.007 * best_t) * (0.90 + 0.10 * spec.scale)
+        # World radius ~0.042 -> sturdy 4-6 char wide cylindrical stem
+        world_r = (0.042 - 0.007 * best_t) * (0.90 + 0.10 * spec.scale)
         screen_r = (world_r / best_depth) * self.cam.focal
         mask = min_dist <= screen_r
         if not np.any(mask):
@@ -421,8 +425,9 @@ class TulipSceneRenderer:
         best_t = ts[idx, 0]
         best_depth = depth[idx]
 
-        # Wide at base, tapering gracefully to a sharp tip
-        world_w = leaf.max_width * ((1.0 - best_t) ** 0.72) * (0.45 + 0.65 * np.sin(math.pi * (best_t ** 0.55)))
+        # Broad lanceolate leaf: wide from base through mid, tapering smoothly to tip
+        world_w = leaf.max_width * (0.52 + 0.62 * np.sin(math.pi * (best_t ** 0.58))) * (1.0 - 0.88 * (best_t ** 1.65))
+        world_w = np.maximum(0.0, world_w)
         screen_w = (world_w / best_depth) * self.cam.focal
         mask = (best_t > 0.01) & (best_t < 0.99) & (min_dist <= screen_w)
         if not np.any(mask):
@@ -470,21 +475,22 @@ class TulipSceneRenderer:
         rot_m = _rotation_matrix_xy(tx_deg, ty_deg)
         origin = np.array(spec.tip_xyz, dtype=np.float32) + np.array([sway_x, sway_y, 0.0], dtype=np.float32)
 
-        bud_h = 0.27 * spec.scale
-        bud_r = 0.165 * spec.scale
+        # Plump rounded goblet proportions
+        bud_h = 0.255 * spec.scale
+        bud_r = 0.185 * spec.scale
         uu, vv = self.uu, self.vv
 
         # Shimmer pulse rippling gently across petals
-        shimmer = 0.055 * np.sin(t_anim * 2.2 + spec.sway_phase + vv * 5.0 + uu * 3.0)
+        shimmer = 0.045 * np.sin(t_anim * 2.0 + spec.sway_phase + vv * 5.0 + uu * 3.0)
 
-        # 6 parametric petals: 3 inner + 3 outer chalice arrangement
+        # 6 broad concave overlapping petals (3 inner + 3 outer) with soft notched rim
         whorl = [
-            (0.0 + spec.rot_offset_deg, 0.78, 1.03, 60.0, 0.00),
-            (120.0 + spec.rot_offset_deg, 0.78, 1.03, 60.0, 0.00),
-            (240.0 + spec.rot_offset_deg, 0.78, 1.03, 60.0, 0.00),
-            (60.0 + spec.rot_offset_deg, 1.02, 0.92, 68.0, 0.14),
-            (180.0 + spec.rot_offset_deg, 1.02, 0.92, 68.0, 0.14),
-            (300.0 + spec.rot_offset_deg, 1.02, 0.92, 68.0, 0.14),
+            (0.0 + spec.rot_offset_deg, 0.82, 1.03, 68.0, 0.00),
+            (120.0 + spec.rot_offset_deg, 0.82, 1.03, 68.0, 0.00),
+            (240.0 + spec.rot_offset_deg, 0.82, 1.03, 68.0, 0.00),
+            (60.0 + spec.rot_offset_deg, 1.02, 0.94, 74.0, 0.08),
+            (180.0 + spec.rot_offset_deg, 1.02, 0.94, 74.0, 0.08),
+            (300.0 + spec.rot_offset_deg, 1.02, 0.94, 74.0, 0.08),
         ]
 
         for phi_deg, r_mult, h_mult, span_deg, flare_extra in whorl:
@@ -492,9 +498,11 @@ class TulipSceneRenderer:
             half_span = math.radians(span_deg)
             angle = phi0 + uu * half_span * self.w_prof
 
-            open_flare = (spec.openness + flare_extra) * (vv ** 1.38) * 0.42
-            bowl_r = bud_r * r_mult * (0.20 + 0.80 * np.sin(math.pi * 0.56 * vv) + open_flare)
-            petal_r = bowl_r * (1.0 - 0.12 * (uu * uu))
+            # Plump goblet profile: wide rounded lower bowl, curving slightly inward at top tips
+            inward_cup = -0.14 * (vv ** 2.3)
+            open_flare = (spec.openness + flare_extra) * (vv ** 1.45) * 0.24
+            bowl_r = bud_r * r_mult * (0.30 + 0.84 * np.sin(math.pi * 0.54 * vv) + open_flare + inward_cup)
+            petal_r = bowl_r * (1.0 - 0.10 * (uu * uu))
 
             lx = petal_r * np.cos(angle)
             ly = petal_r * np.sin(angle)
@@ -537,6 +545,22 @@ class TulipSceneRenderer:
             lum = lum * fog
 
             self._splat_zbuf(sx, sy, depth, rgb, lum)
+
+        # Olive-yellow pistil / stamen accent deep inside the dark open bowl
+        ang_p = np.linspace(0.0, 2.0 * math.pi, 18, dtype=np.float32)
+        rad_p = np.linspace(0.0, bud_r * 0.28, 6, dtype=np.float32)
+        aa, rr = np.meshgrid(ang_p, rad_p)
+        pistil_local = np.stack([
+            rr * np.cos(aa),
+            rr * np.sin(aa),
+            np.full_like(rr, bud_h * 0.46) + 0.03 * (1.0 - rr / (bud_r * 0.28 + 1e-6)),
+        ], axis=-1)
+        pistil_world = pistil_local @ rot_m.T + origin
+        psx, psy, pdepth = self.cam.project(pistil_world)
+        t_p = 1.0 - (rr / (bud_r * 0.28 + 1e-6))
+        p_rgb = PISTIL_DARK * (1.0 - t_p[..., None]) + PISTIL_LIGHT * t_p[..., None]
+        p_lum = 0.62 + 0.28 * t_p
+        self._splat_zbuf(psx, psy, pdepth, p_rgb, p_lum)
 
     def render_frame(self, t_anim: float = 0.0) -> Tuple[np.ndarray, np.ndarray]:
         """Renders one animated 3D frame, returning (lum_grid, rgb_grid)."""
@@ -639,7 +663,8 @@ class FastAsciiCompositor:
         glyph_masks: np.ndarray,
     ) -> np.ndarray:
         ramp_len = glyph_masks.shape[0]
-        shaped_lum = np.power(np.clip(lum_grid, 0.0, 1.0), 1.18)
+        # Dense character distribution: keep mid-to-bright surfaces solid (@ # M W H X S 5 3)
+        shaped_lum = np.power(np.clip(lum_grid, 0.0, 1.0), 0.86)
         char_idx = np.clip((shaped_lum * (ramp_len - 1)).astype(np.int32), 0, ramp_len - 1)
         active = (lum_grid >= 0.03) & (char_idx > 0)
 
@@ -760,7 +785,7 @@ def run_pygame_app(
         if glow_enabled:
             bloom_small = pygame.transform.smoothscale(target_surf, bloom_small_size)
             bloom_up = pygame.transform.smoothscale(bloom_small, target_surf.get_size())
-            bloom_up.set_alpha(90)  # ~35% additive neon glow
+            bloom_up.set_alpha(48)  # Subtle velvety sheen without neon washout
             screen.blit(bloom_up, (dx_off, dy_off), special_flags=pygame.BLEND_RGB_ADD)
 
         fps = clock.get_fps()
@@ -803,7 +828,7 @@ def save_static_png(
 
     bloom_small = pygame.transform.smoothscale(main_surf, (max(64, art_w // 4), max(64, art_h // 4)))
     bloom_up = pygame.transform.smoothscale(bloom_small, (art_w, art_h))
-    bloom_up.set_alpha(90)
+    bloom_up.set_alpha(48)
     out_surf.blit(bloom_up, (16, 16), special_flags=pygame.BLEND_RGB_ADD)
 
     pygame.image.save(out_surf, output_path)
