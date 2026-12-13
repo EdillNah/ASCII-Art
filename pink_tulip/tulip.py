@@ -541,19 +541,23 @@ def frame(t, cols, rows, aspect):
             stem_bend = 0.004 * np.cos(stem_prog * np.pi) - 0.008 * np.sin(stem_prog * np.pi)
             stem_cx = tx_base + stem_bend + tulip_sway * ((1.0 - stem_prog) ** 1.35)
             stem_dx = Xt - stem_cx
-            stem_r = 0.0045 + 0.0012 * stem_prog
+            stem_r = 0.0042 + 0.0010 * stem_prog
             in_t_stem = in_t_stem_y & (np.abs(stem_dx) <= stem_r)
+            # Ruang kontras tipis di kanan-kiri batang ramping agar siluetnya menonjol dari rumput
+            in_stem_margin = in_t_stem_y & (np.abs(stem_dx) <= stem_r + 0.010) & ~in_t_stem
+            cwin[in_stem_margin] = AT[" "]
+            lwin[in_stem_margin] = 0.0
             stem_cyl = np.sqrt(np.maximum(0.0, 1.0 - np.clip(stem_dx / stem_r, -1.0, 1.0) ** 2))
             stem_ch = np.where(stem_cyl > 0.55, np.where(tulip_sway > 0.0015, AT["/"], AT["|"]), AT[":"])
             cwin[in_t_stem] = stem_ch[in_t_stem]
-            lwin[in_t_stem] = ((0.30 + 0.30 * stem_cyl) + 0.80 * tulip_glow)[in_t_stem]
+            lwin[in_t_stem] = ((0.42 + 0.28 * stem_cyl) + 0.85 * tulip_glow)[in_t_stem]
             gwin[in_t_stem] = STEM_LIT
 
-            # Dua Daun Tulip Panjang Diagonal (skala lebih kecil & jauh)
+            # Dua Daun Tulip Panjang Diagonal Ramping & Jelas (dengan ruang kontras tipis)
             leaf_specs = [
                 # (side, anchor_prog, leaf_h, reach_x, max_w, arch_pow)
-                (-1.0, 0.62, 0.095, 0.046, 0.0085, 0.88),
-                (1.0, 0.86, 0.075, 0.044, 0.0078, 0.92),
+                (-1.0, 0.62, 0.098, 0.048, 0.0085, 0.88),
+                (1.0, 0.86, 0.078, 0.046, 0.0078, 0.92),
             ]
             for side, anchor_p, l_h, l_reach, l_maxw, l_arch in leaf_specs:
                 y_anchor = stem_top_y + anchor_p * (ty_base - stem_top_y)
@@ -565,18 +569,21 @@ def frame(t, cols, rows, aspect):
                 leaf_w = l_maxw * np.sin((leaf_p ** 0.72) * np.pi) * (1.0 - 0.25 * leaf_p) + 0.0012
                 leaf_dx = Xt - leaf_cx
                 in_leaf = in_leaf_y & (np.abs(leaf_dx) <= leaf_w)
+                in_leaf_margin = in_leaf_y & (np.abs(leaf_dx) <= leaf_w + 0.009) & ~in_leaf & ~in_t_stem
+                cwin[in_leaf_margin] = AT[" "]
+                lwin[in_leaf_margin] = 0.0
                 leaf_fold = 1.0 - np.abs(leaf_dx) / np.maximum(0.0010, leaf_w)
                 leaf_ch_arr = np.where(
-                    leaf_fold > 0.60,
+                    leaf_fold > 0.55,
                     AT["\\"] if side < 0 else AT["/"],
-                    np.where(leaf_fold > 0.25, AT[":"], AT["."]),
+                    np.where(leaf_fold > 0.22, AT[":"], AT["."]),
                 )
                 cwin[in_leaf] = leaf_ch_arr[in_leaf]
-                lwin[in_leaf] = ((0.18 + 0.18 * leaf_fold) + 0.62 * tulip_glow)[in_leaf]
+                lwin[in_leaf] = ((0.36 + 0.24 * leaf_fold) + 0.78 * tulip_glow)[in_leaf]
                 gwin[in_leaf] = STEM_LIT
                 mwin |= in_leaf
 
-            # Kuncup / Kelopak Bunga Tulip 3D (skala lebih kecil & jauh)
+            # Kuncup / Kelopak Bunga Tulip 3D Lebih Ramping & Anggun
             cx_t = tx_base + 0.004 + tulip_sway
             dy_raw = Yt - ty_flower
             dx_raw = Xt - cx_t
@@ -585,20 +592,20 @@ def frame(t, cols, rows, aspect):
             dx_t = dx_raw * ct + dy_raw * st_tilt
             dy_t = -dx_raw * st_tilt + dy_raw * ct
 
-            in_cup_y = (dy_t >= -0.044) & (dy_t <= 0.032)
-            h_norm = np.clip((0.032 - dy_t) / 0.076, 0.0, 1.0)
+            in_cup_y = (dy_t >= -0.048) & (dy_t <= 0.034)
+            h_norm = np.clip((0.034 - dy_t) / 0.082, 0.0, 1.0)
 
-            cup_w = 0.036 * np.sin(np.pi * (h_norm ** 0.46)) + 0.009 * (h_norm ** 1.3)
-            nx = np.clip(dx_t / np.maximum(0.003, cup_w), -1.0, 1.0)
+            cup_w = 0.025 * np.sin(np.pi * (h_norm ** 0.50)) + 0.005 * (h_norm ** 1.4)
+            nx = np.clip(dx_t / np.maximum(0.0028, cup_w), -1.0, 1.0)
 
-            tip_left = -0.037 * np.exp(-(((nx + 0.56) / 0.42) ** 2))
-            tip_center = -0.040 * np.exp(-(((nx - 0.02) / 0.38) ** 2))
-            tip_right = -0.035 * np.exp(-(((nx - 0.60) / 0.44) ** 2))
+            tip_left = -0.040 * np.exp(-(((nx + 0.56) / 0.42) ** 2))
+            tip_center = -0.044 * np.exp(-(((nx - 0.02) / 0.38) ** 2))
+            tip_right = -0.038 * np.exp(-(((nx - 0.60) / 0.44) ** 2))
             top_bound = np.minimum(tip_center, np.minimum(tip_left, tip_right)) - 0.002
 
             in_tulip_petal = in_cup_y & (dy_t >= top_bound) & (np.abs(dx_t) <= cup_w)
 
-            ny = np.clip(dy_t / 0.038, -1.0, 1.0)
+            ny = np.clip(dy_t / 0.042, -1.0, 1.0)
             nz = np.sqrt(np.maximum(0.0, 1.0 - np.clip(nx ** 2 + 0.22 * (ny ** 2), 0.0, 1.0)))
 
             fold_l = np.exp(-(((nx + 0.34) / 0.075) ** 2))
@@ -610,8 +617,8 @@ def frame(t, cols, rows, aspect):
             moon_rim = (1.0 - nz) ** 2.0 * np.clip(nx * 0.5 - ny * 0.5, 0.0, 1.0)
             top_rim_glow = smooth((h_norm - 0.72) / 0.28) * 0.35
 
-            core_dist = np.hypot((dx_t - 0.0015) * 1.10, (dy_t + 0.0015) * 0.90)
-            core_intensity = np.exp(-((core_dist / 0.023) ** 1.7))
+            core_dist = np.hypot((dx_t - 0.0012) * 1.20, (dy_t + 0.0015) * 0.88)
+            core_intensity = np.exp(-((core_dist / 0.019) ** 1.7))
 
             unlit_3d = (0.18 + 0.16 * moon_diff + 0.14 * moon_rim) * (1.0 - 0.40 * petal_seam)
             lit_3d = (0.64 + 0.38 * nz + 0.62 * core_intensity + top_rim_glow + 0.20 * moon_rim + petal_vein) * (1.0 - 0.36 * petal_seam)
