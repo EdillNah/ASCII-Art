@@ -29,7 +29,33 @@ import pygame
 # Constants & Palettes
 # ---------------------------------------------------------------------------
 
-BG_RGB = np.array([5.0, 5.0, 7.0], dtype=np.float32)  # #050507
+# Exact Botanical Muted RGB Palette
+PALETTE = {
+    "bg": (5, 5, 7),
+    # Gradasi kelopak dari gelap (0.0) ke terang (1.0)
+    "petal": [
+        (78, 25, 46),    # Deep Burgundy (celah/bayangan dalam)
+        (143, 47, 85),   # Muted Berry (mid-shadow)
+        (196, 94, 132),  # Dusty Rose (warna utama)
+        (226, 162, 185), # Pastel Blush (terkena cahaya)
+        (245, 214, 225), # Pale Pink White (highlight puncak tipis, > 0.85)
+    ],
+    # Gradasi daun (hijau dingin/sage)
+    "leaf": [
+        (24, 48, 36),    # Dark Pine
+        (56, 110, 78),   # Cool Forest Sage
+        (99, 150, 113),  # Soft Mint Sage
+    ],
+    # Gradasi batang (hijau hangat/olive agar beda dengan daun)
+    "stem": [
+        (51, 64, 31),    # Dark Olive
+        (120, 135, 61),  # Warm Moss Olive
+    ],
+    # Aksen putik di dasar rongga dalam kelopak
+    "pistil": (165, 176, 72),
+}
+
+BG_RGB = np.array(PALETTE["bg"], dtype=np.float32)
 
 CHARSETS = {
     "shader": " .:x35SXHWM#@",
@@ -37,24 +63,13 @@ CHARSETS = {
     "block": " ░▒▓█",
 }
 
-# 5-Stop Muted Velvet Dusty Rose / Soft Mauve Pink Palette
-PINK_STOPS = np.array([0.00, 0.24, 0.52, 0.80, 1.00], dtype=np.float32)
-PINK_COLORS = np.array([
-    [74.0, 25.0, 44.0],    # #4A192C - Deep burgundy (inner shadow / crevice)
-    [122.0, 48.0, 78.0],   # #7A304E - Plum rose (mid-shadow)
-    [184.0, 92.0, 126.0],  # #B85C7E - Dusty rose pink (base)
-    [223.0, 155.0, 179.0], # #DF9BB3 - Soft pastel pink (lit)
-    [245.0, 208.0, 222.0], # #F5D0DE - Reddish-white blush (peak highlight)
-], dtype=np.float32)
-
-# Soft Olive-Yellow Pistil / Stamen Accent
-PISTIL_DARK = np.array([142.0, 150.0, 59.0], dtype=np.float32)  # #8E963B
-PISTIL_LIGHT = np.array([176.0, 184.0, 82.0], dtype=np.float32) # #B0B852
-
-# Natural Sage & Moss Green Palette
-GREEN_DARK = np.array([27.0, 48.0, 34.0], dtype=np.float32)    # #1B3022 - Dark pine
-GREEN_MID = np.array([62.0, 99.0, 67.0], dtype=np.float32)     # #3E6343 - Moss green
-GREEN_VEIN = np.array([115.0, 150.0, 91.0], dtype=np.float32)  # #73965B - Warm sage / light olive
+PETAL_STOPS = np.array([0.00, 0.25, 0.55, 0.85, 1.00], dtype=np.float32)
+PETAL_COLORS = np.array(PALETTE["petal"], dtype=np.float32)
+LEAF_STOPS = np.array([0.00, 0.50, 1.00], dtype=np.float32)
+LEAF_COLORS = np.array(PALETTE["leaf"], dtype=np.float32)
+STEM_STOPS = np.array([0.00, 1.00], dtype=np.float32)
+STEM_COLORS = np.array(PALETTE["stem"], dtype=np.float32)
+PISTIL_RGB = np.array(PALETTE["pistil"], dtype=np.float32)
 
 
 # ---------------------------------------------------------------------------
@@ -203,28 +218,28 @@ def depth_fog_factor(depth: np.ndarray, d_near: float = 2.15, rate: float = 0.72
     return np.exp(-np.maximum(0.0, depth - d_near) * rate)
 
 
-def shade_pink_5stop(lum: np.ndarray, hue_shift: float = 0.0) -> np.ndarray:
-    """5-stop gradient: #4A1230 -> #8C1D52 -> #D93878 -> #FF85B3 -> #FFE3EE."""
-    t = np.clip(lum, 0.0, 1.0)
-    r = np.interp(t, PINK_STOPS, PINK_COLORS[:, 0])
-    g = np.interp(t, PINK_STOPS, PINK_COLORS[:, 1])
-    b = np.interp(t, PINK_STOPS, PINK_COLORS[:, 2])
-    rgb = np.stack([r, g, b], axis=-1)
-    if hue_shift != 0.0:
-        shift = np.array([hue_shift * 8.0, -hue_shift * 12.0, hue_shift * 16.0], dtype=np.float32)
-        rgb = np.clip(rgb + shift, 0.0, 255.0)
-    return rgb
-
-
-def shade_green_3stop(lum: np.ndarray) -> np.ndarray:
-    """3-stop emerald gradient: #0E3024 -> #1F6B4E -> #3DA877."""
-    t = np.clip(lum, 0.0, 1.0)
-    stops = np.array([0.0, 0.48, 1.0], dtype=np.float32)
-    cols = np.stack([GREEN_DARK, GREEN_MID, GREEN_VEIN], axis=0)
-    r = np.interp(t, stops, cols[:, 0])
-    g = np.interp(t, stops, cols[:, 1])
-    b = np.interp(t, stops, cols[:, 2])
+def _lerp_palette(intensity: np.ndarray, stops: np.ndarray, colors: np.ndarray) -> np.ndarray:
+    """Linearly interpolates RGB colors across stops based on light intensity [0..1]."""
+    t = np.clip(intensity, 0.0, 1.0)
+    r = np.interp(t, stops, colors[:, 0])
+    g = np.interp(t, stops, colors[:, 1])
+    b = np.interp(t, stops, colors[:, 2])
     return np.stack([r, g, b], axis=-1)
+
+
+def shade_petal_rgb(intensity: np.ndarray) -> np.ndarray:
+    """5-stop petal lerp; Pale Pink White (245, 214, 225) only appears above 0.85."""
+    return _lerp_palette(intensity, PETAL_STOPS, PETAL_COLORS)
+
+
+def shade_leaf_rgb(intensity: np.ndarray) -> np.ndarray:
+    """3-stop cool sage leaf lerp."""
+    return _lerp_palette(intensity, LEAF_STOPS, LEAF_COLORS)
+
+
+def shade_stem_rgb(intensity: np.ndarray) -> np.ndarray:
+    """2-stop warm olive stem lerp (contrasting with cool sage leaves)."""
+    return _lerp_palette(intensity, STEM_STOPS, STEM_COLORS)
 
 
 def _rotation_matrix_xy(tilt_x_deg: float, tilt_y_deg: float) -> np.ndarray:
@@ -262,17 +277,25 @@ class TulipSceneRenderer:
         self.dx_cell = (self.x_max - self.x_min) / (cols - 1)
         self.dy_cell = (self.y_max - self.y_min) / (rows - 1)
 
-        # Precompute unit petal parameter grid (28x28 = 784 pts/petal, pinhole-free & 30+ FPS)
-        nu, nv = 28, 28
+        # Precompute unit petal parameter grid (26x26 = 676 pts/petal, smooth & 30+ FPS)
+        nu, nv = 26, 26
         u_1d = np.linspace(-1.0, 1.0, nu, dtype=np.float32)
         v_1d = np.linspace(0.02, 1.0, nv, dtype=np.float32)
         self.uu, self.vv = np.meshgrid(u_1d, v_1d)
         self.w_prof = (np.sin(math.pi * 0.88 * self.vv) ** 0.52) * (0.72 + 0.35 * self.vv)
-        self.edge_crevice = 1.0 - 0.34 * (self.uu ** 6.0)
-        self.vein_pattern = np.sin(self.uu * 11.0) * np.sin(math.pi * self.vv)
+        self.edge_crevice = 1.0 - 0.40 * (self.uu ** 6.0)
+        self.vein_pattern = np.sin(self.uu * 7.0) * np.sin(math.pi * self.vv)
 
-        # Precompute curve t samples
-        self.curve_ts = np.linspace(0.0, 1.0, 24, dtype=np.float32)[:, None]
+        # Smooth polyline segments for stems & leaves (14 segments = continuous & 2.3x faster)
+        self.curve_ts = np.linspace(0.0, 1.0, 15, dtype=np.float32)[:, None]
+
+        # Fixed scattered random points for pistil dots inside camera-facing cavities
+        rng = np.random.default_rng(17)
+        n_dots = 10
+        p_ang = rng.uniform(0.0, 2.0 * math.pi, size=n_dots).astype(np.float32)
+        p_rad = np.sqrt(rng.uniform(0.05, 1.0, size=n_dots).astype(np.float32))
+        p_z = rng.uniform(0.38, 0.48, size=n_dots).astype(np.float32)
+        self.pistil_pts_unit = (p_ang, p_rad, p_z)
 
         # Reusable output buffers
         self.rgb_buf = np.empty((rows, cols, 3), dtype=np.float32)
@@ -313,6 +336,50 @@ class TulipSceneRenderer:
         self.rgb_buf[ri_k, ci_k] = c_rgb[keep]
         self.lum_buf[ri_k, ci_k] = c_lum[keep]
 
+    @staticmethod
+    def _polyline_closest(
+        gx_sub: np.ndarray,
+        gy_sub: np.ndarray,
+        sx: np.ndarray,
+        sy: np.ndarray,
+        depth: np.ndarray,
+        ts_1d: np.ndarray,
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """
+        Computes exact continuous distance to polyline segments [P_i, P_{i+1}]
+        to prevent dashed/beaded ('belang-belang') artifacts on thin stems & leaves.
+        """
+        ax, ay = sx[:-1][None, None, :], sy[:-1][None, None, :]
+        bx, by = sx[1:][None, None, :], sy[1:][None, None, :]
+        vx, vy = bx - ax, by - ay
+        vlen2 = vx * vx + vy * vy + 1e-10
+
+        px = gx_sub[..., None] - ax
+        py = gy_sub[..., None] - ay
+        proj = np.clip((px * vx + py * vy) / vlen2, 0.0, 1.0)
+
+        dx = px - proj * vx
+        dy = py - proj * vy
+        dist_sq = dx * dx + dy * dy
+
+        idx = np.argmin(dist_sq, axis=-1)
+        min_dist = np.sqrt(np.take_along_axis(dist_sq, idx[..., None], axis=-1)[..., 0])
+        best_proj = np.take_along_axis(proj, idx[..., None], axis=-1)[..., 0]
+
+        best_t = ts_1d[idx] * (1.0 - best_proj) + ts_1d[idx + 1] * best_proj
+        best_depth = depth[idx] * (1.0 - best_proj) + depth[idx + 1] * best_proj
+
+        # Signed perpendicular side
+        seg_vx = (sx[1:] - sx[:-1])[idx]
+        seg_vy = (sy[1:] - sy[:-1])[idx]
+        seg_len = np.hypot(seg_vx, seg_vy) + 1e-8
+        best_dx = np.take_along_axis(dx, idx[..., None], axis=-1)[..., 0]
+        best_dy = np.take_along_axis(dy, idx[..., None], axis=-1)[..., 0]
+        cross = (seg_vx * best_dy - seg_vy * best_dx) / seg_len
+        signed_d = np.where(cross >= 0.0, min_dist, -min_dist)
+
+        return min_dist, signed_d, best_t, best_depth
+
     def _draw_stem(
         self,
         spec: TulipSpec3D,
@@ -322,16 +389,16 @@ class TulipSceneRenderer:
     ) -> None:
         p0 = np.array(spec.base_xyz, dtype=np.float32)
         p1 = np.array(spec.ctrl_xyz, dtype=np.float32) + np.array([sway_x * 0.45, sway_y * 0.45, 0.0], dtype=np.float32)
-        # End stem 0.048 units below bud base for a crisp visible gap between stem and rounded U-cup
-        p2 = np.array(spec.tip_xyz, dtype=np.float32) + np.array([sway_x, sway_y, -0.048], dtype=np.float32)
+        # Very thin, clean gap (0.018 units) right beneath the rounded U-cup base
+        p2 = np.array(spec.tip_xyz, dtype=np.float32) + np.array([sway_x, sway_y, -0.018], dtype=np.float32)
 
         ts = self.curve_ts
         omt = 1.0 - ts
         pts = (omt * omt) * p0 + 2.0 * omt * ts * p1 + (ts * ts) * p2
         sx, sy, depth = self.cam.project(pts)
 
-        # 4-6 character thick cylindrical stem
-        max_screen_r = 0.044 * self.cam.focal / float(np.min(depth))
+        # Slender stem radius (~1.5-2.5 chars wide)
+        max_screen_r = 0.025 * self.cam.focal / float(np.min(depth))
         c0 = max(0, int((float(np.min(sx)) - max_screen_r - self.x_min) / self.dx_cell) - 1)
         c1 = min(self.cols, int((float(np.max(sx)) + max_screen_r - self.x_min) / self.dx_cell) + 2)
         r0 = max(0, int((float(np.min(sy)) - max_screen_r - self.y_min) / self.dy_cell) - 1)
@@ -342,38 +409,26 @@ class TulipSceneRenderer:
         gx_sub = self.gx[r0:r1, c0:c1]
         gy_sub = self.gy[r0:r1, c0:c1]
 
-        dx = gx_sub[..., None] - sx[None, None, :]
-        dy = gy_sub[..., None] - sy[None, None, :]
-        dist_sq = dx * dx + dy * dy
-        idx = np.argmin(dist_sq, axis=-1)
-        min_dist = np.sqrt(np.take_along_axis(dist_sq, idx[..., None], axis=-1)[..., 0])
+        min_dist, signed_d, best_t, best_depth = self._polyline_closest(
+            gx_sub, gy_sub, sx, sy, depth, ts[:, 0]
+        )
 
-        best_t = ts[idx, 0]
-        best_depth = depth[idx]
-
-        # Solid continuous 3-4 char stem contrasting cleanly with wide rounded bud base
-        world_r = (0.036 - 0.004 * best_t) * (0.90 + 0.10 * spec.scale)
+        # Thin botanical stem tapering smoothly upward
+        world_r = (0.020 - 0.003 * best_t) * (0.90 + 0.10 * spec.scale)
         screen_r = (world_r / best_depth) * self.cam.focal
         mask = min_dist <= screen_r
         if not np.any(mask):
             return
 
-        tan_x = np.gradient(sx)
-        tan_y = np.gradient(sy)
-        tlen = np.hypot(tan_x, tan_y) + 1e-8
-        tx, ty = tan_x[idx] / tlen[idx], tan_y[idx] / tlen[idx]
-        best_dx = np.take_along_axis(dx, idx[..., None], axis=-1)[..., 0]
-        best_dy = np.take_along_axis(dy, idx[..., None], axis=-1)[..., 0]
-        signed_d = np.where(tx * best_dy - ty * best_dx >= 0.0, min_dist, -min_dist)
-
         nx = np.clip(signed_d / (screen_r + 1e-6), -1.0, 1.0)
-        nz = np.sqrt(np.maximum(0.05, 1.0 - nx * nx))
+        nz = np.sqrt(np.maximum(0.04, 1.0 - nx * nx))
         ndotl = np.maximum(0.0, nx * light_dir[0] + nz * light_dir[2])
 
-        # Visible all the way down to the bottom border with subtle depth darkening
-        fog = depth_fog_factor(best_depth, d_near=3.35, rate=0.32) * (0.48 + 0.52 * smoothstep(0.0, 0.20, best_t))
-        lum = np.clip((0.20 + 0.65 * ndotl) * fog, 0.05, 0.90)
-        rgb = BG_RGB + (shade_green_3stop(lum) - BG_RGB) * fog[..., None]
+        # Warm olive stem shading (distinct from cool sage leaves)
+        fog = depth_fog_factor(best_depth, d_near=3.35, rate=0.36) * (0.36 + 0.64 * smoothstep(0.0, 0.25, best_t))
+        stem_intensity = np.clip(0.08 + 0.92 * ndotl, 0.0, 1.0)
+        lum = np.clip((0.16 + 0.72 * ndotl) * fog, 0.04, 0.94)
+        rgb = BG_RGB + (shade_stem_rgb(stem_intensity) - BG_RGB) * fog[..., None]
 
         z_sub = self.z_buf[r0:r1, c0:c1]
         update = mask & (best_depth < z_sub)
@@ -410,14 +465,9 @@ class TulipSceneRenderer:
         gx_sub = self.gx[r0:r1, c0:c1]
         gy_sub = self.gy[r0:r1, c0:c1]
 
-        dx = gx_sub[..., None] - sx[None, None, :]
-        dy = gy_sub[..., None] - sy[None, None, :]
-        dist_sq = dx * dx + dy * dy
-        idx = np.argmin(dist_sq, axis=-1)
-        min_dist = np.sqrt(np.take_along_axis(dist_sq, idx[..., None], axis=-1)[..., 0])
-
-        best_t = ts[idx, 0]
-        best_depth = depth[idx]
+        min_dist, signed_d, best_t, best_depth = self._polyline_closest(
+            gx_sub, gy_sub, sx, sy, depth, ts[:, 0]
+        )
 
         # Broad lanceolate leaf: wide from base through mid, tapering smoothly to tip
         world_w = leaf.max_width * (0.52 + 0.62 * np.sin(math.pi * (best_t ** 0.58))) * (1.0 - 0.88 * (best_t ** 1.65))
@@ -427,14 +477,6 @@ class TulipSceneRenderer:
         if not np.any(mask):
             return
 
-        tan_x = np.gradient(sx)
-        tan_y = np.gradient(sy)
-        tlen = np.hypot(tan_x, tan_y) + 1e-8
-        tx, ty = tan_x[idx] / tlen[idx], tan_y[idx] / tlen[idx]
-        best_dx = np.take_along_axis(dx, idx[..., None], axis=-1)[..., 0]
-        best_dy = np.take_along_axis(dy, idx[..., None], axis=-1)[..., 0]
-        signed_d = np.where(tx * best_dy - ty * best_dx >= 0.0, min_dist, -min_dist)
-
         norm_w = np.clip(signed_d / (screen_w + 1e-6), -1.0, 1.0)
         nx = np.sign(norm_w) * 0.45 + norm_w * 0.32
         ny = (best_t - 0.5) * 0.35
@@ -442,12 +484,14 @@ class TulipSceneRenderer:
         nlen = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-8
         ndotl = np.maximum(0.0, (nx * light_dir[0] + ny * light_dir[1] + nz * light_dir[2]) / nlen)
 
-        vein = 0.06 * np.sin(norm_w * 14.0)
-        center_rib = np.exp(-((norm_w * 4.5) ** 2)) * 0.22
+        center_rib = np.exp(-((norm_w * 4.5) ** 2)) * 0.28
+        edge_hl = smoothstep(0.65, 0.98, np.abs(norm_w)) * 0.14
 
-        fog = depth_fog_factor(best_depth, d_near=3.35, rate=0.32) * (0.45 + 0.55 * smoothstep(0.0, 0.18, best_t))
-        lum = np.clip((0.18 + leaf.bright_bias + 0.54 * ndotl + center_rib + vein) * fog, 0.05, 0.94)
-        rgb = BG_RGB + (shade_green_3stop(lum) - BG_RGB) * fog[..., None]
+        # Cool sage leaf shading
+        fog = depth_fog_factor(best_depth, d_near=3.35, rate=0.35) * (0.34 + 0.66 * smoothstep(0.0, 0.22, best_t))
+        leaf_intensity = np.clip(0.06 + leaf.bright_bias + 0.72 * ndotl + center_rib + edge_hl, 0.0, 1.0)
+        lum = np.clip((0.12 + leaf.bright_bias + 0.66 * ndotl + center_rib + edge_hl) * fog, 0.04, 0.96)
+        rgb = BG_RGB + (shade_leaf_rgb(leaf_intensity) - BG_RGB) * fog[..., None]
 
         z_sub = self.z_buf[r0:r1, c0:c1]
         update = mask & (best_depth < z_sub)
@@ -512,28 +556,39 @@ class TulipSceneRenderer:
             pts_world = pts_local @ rot_m.T + origin
             n_world = n_local @ rot_m.T
 
-            # Double-sided shading: dark inner cavity vs lit outer cup
+            # Delicate thin petal silhouette: crisp thin rim highlight + deep shadow contrast
             ndotv = np.sum(n_world * self.cam.view_dir, axis=-1)
             is_inner = ndotv < 0.0
             n_eff = np.where(is_inner[..., None], -n_world, n_world)
 
             ndotl = np.maximum(0.0, np.sum(n_eff * light_dir, axis=-1))
 
-            # Fresnel rim light at grazing angles & petal tips (avoid burned flat white center)
-            fresnel = (1.0 - np.abs(ndotv)) ** 2.4
-            rim_hl = fresnel * smoothstep(0.35, 0.98, vv) * 0.48
-            tip_edge = smoothstep(0.84, 1.0, vv) * 0.20
+            # Strong specular/Fresnel highlight for brights ("terang") & deep darks ("petang")
+            half_v = light_dir + self.cam.view_dir
+            half_v /= np.linalg.norm(half_v) + 1e-8
+            spec_hl = (np.maximum(0.0, np.sum(n_eff * half_v, axis=-1)) ** 5.5) * 0.42
+            fresnel = (1.0 - np.abs(ndotv)) ** 2.8
+            rim_hl = fresnel * smoothstep(0.30, 0.98, vv) * 0.52
+            tip_edge = smoothstep(0.88, 1.0, vv) * 0.24
 
-            # Richer velvet base on outer cup so lower belly stays lush dusty rose
-            inner_cavity = np.where(is_inner, 0.10 + 0.22 * (vv ** 1.3), 0.22)
-            lum = np.clip(
-                (inner_cavity + 0.52 * ndotl + rim_hl + tip_edge + 0.04 * self.vein_pattern + shimmer)
-                * self.edge_crevice,
-                0.04,
-                0.96,
+            # Deep dark shadow in inner throat & lower folds; Pale Pink White only > 0.85
+            inner_cavity = np.where(is_inner, 0.04 + 0.22 * (vv ** 1.5), 0.14)
+            light_intensity = np.clip(
+                (
+                    inner_cavity
+                    + 0.60 * (ndotl ** 1.25)
+                    + spec_hl * 0.82
+                    + rim_hl * 0.72
+                    + tip_edge * 0.65
+                    + 0.015 * self.vein_pattern
+                    + shimmer
+                ) * self.edge_crevice,
+                0.0,
+                1.0,
             )
 
-            rgb = shade_pink_5stop(lum, hue_shift=spec.hue_shift)
+            rgb = shade_petal_rgb(light_intensity)
+            lum = np.clip(light_intensity, 0.08, 0.98)
             sx, sy, depth = self.cam.project(pts_world)
             fog = depth_fog_factor(depth, d_near=3.45, rate=0.30)
             rgb = BG_RGB + (rgb - BG_RGB) * fog[..., None]
@@ -541,21 +596,21 @@ class TulipSceneRenderer:
 
             self._splat_zbuf(sx, sy, depth, rgb, lum)
 
-        # Olive-yellow pistil / stamen accent deep inside the dark open bowl
-        ang_p = np.linspace(0.0, 2.0 * math.pi, 18, dtype=np.float32)
-        rad_p = np.linspace(0.0, bud_r * 0.28, 6, dtype=np.float32)
-        aa, rr = np.meshgrid(ang_p, rad_p)
-        pistil_local = np.stack([
-            rr * np.cos(aa),
-            rr * np.sin(aa),
-            np.full_like(rr, bud_h * 0.46) + 0.03 * (1.0 - rr / (bud_r * 0.28 + 1e-6)),
-        ], axis=-1)
-        pistil_world = pistil_local @ rot_m.T + origin
-        psx, psy, pdepth = self.cam.project(pistil_world)
-        t_p = 1.0 - (rr / (bud_r * 0.28 + 1e-6))
-        p_rgb = PISTIL_DARK * (1.0 - t_p[..., None]) + PISTIL_LIGHT * t_p[..., None]
-        p_lum = 0.62 + 0.28 * t_p
-        self._splat_zbuf(psx, psy, pdepth, p_rgb, p_lum)
+        # Pistil dots: only on a few random points at the dark cavity bottom of buds facing camera
+        bud_up_world = rot_m @ np.array([0.0, 0.0, 1.0], dtype=np.float32)
+        if float(np.dot(bud_up_world, self.cam.view_dir)) > 0.34:
+            p_ang, p_rad, p_z = self.pistil_pts_unit
+            rr = p_rad * (bud_r * 0.22)
+            pistil_local = np.stack([
+                rr * np.cos(p_ang),
+                rr * np.sin(p_ang),
+                bud_h * p_z,
+            ], axis=-1)
+            pistil_world = pistil_local @ rot_m.T + origin
+            psx, psy, pdepth = self.cam.project(pistil_world)
+            p_rgb = np.broadcast_to(PISTIL_RGB, pistil_world.shape).copy()
+            p_lum = np.full(pdepth.shape, 0.78, dtype=np.float32)
+            self._splat_zbuf(psx, psy, pdepth, p_rgb, p_lum)
 
     def render_frame(self, t_anim: float = 0.0) -> Tuple[np.ndarray, np.ndarray]:
         """Renders one animated 3D frame, returning (lum_grid, rgb_grid)."""
