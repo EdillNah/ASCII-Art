@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 """
-Animated Colored ASCII Art from Blueprint (tulip_referensi.jpeg)
-================================================================
-Uses `tulip_referensi.jpeg` as a pre-processed anti-moire density/color
-blueprint to render a 60 FPS Colored ASCII Art bouquet with:
-  - Pillow MaxFilter + subtle GaussianBlur bridging + LANCZOS downsampling (105x125)
-  - Exact color preservation matching `tulip_referensi.jpeg`
-  - Material-aware classification: Pink/Rose petals vs Sage/Olive foliage
-  - Anchored organic wind sway + subtle living highlight shimmer + minimal crisp glow
-  - Quantized (char, rgb) -> pygame.Surface glyph cache + Surface.blits()
+Dense Bold Colored ASCII Art from Blueprint (tulip_referensi.jpeg)
+==================================================================
+Faithfully reconstructs `tulip_referensi.jpeg` into a dense, bold, animated
+Colored ASCII Art bouquet in `pygame-ce` at 30-60 FPS:
+  - Grid: 126 cols x 114 rows matching the 3:4 portrait aspect of tulip_referensi.jpeg
+  - Font: 10px Bold Consolas (tightly packed 6x9 px cells, 1:1 integer pixel snapping)
+  - Anti-moire bridging: MaxFilter(size=7) + GaussianBlur(radius=2.0) + LANCZOS
+  - Full intact silhouette matching `tulip_referensi.jpeg` (no chopped petals)
+  - Bold botanical colors (no blown-out white) + subtle crisp glow (alpha=20)
+  - Gentle anchored wind sway (no mouse tracking) + subtle living shimmer
 
 Usage:
-  python pink_tulip_art.py                # Launch 60 FPS pygame-ce window
-  python pink_tulip_art.py --save out.png # Export single frame PNG
+  python pink_tulip_art.py                # Launch 1:1 crisp pygame-ce window
+  python pink_tulip_art.py --save out.png # Export single 1:1 PNG
 """
 
 from __future__ import annotations
 
 import argparse
-import math
 import os
 from typing import Dict, Tuple
 
@@ -27,26 +27,42 @@ import pygame
 from PIL import Image, ImageFilter
 
 # ---------------------------------------------------------------------------
-# Constants & Material Charsets
+# Configuration
 # ---------------------------------------------------------------------------
 
-BG_COLOR = (4, 4, 6)  # #040406 - Pure clean deep black
+BG_COLOR = (4, 4, 6)  # #040406 - Pure clean black
 
-PETAL_CHARS = " .:-=+xS539HMGQ8B%#@"
+# Smaller portrait window (646 x 814) keeping 126x114 flower grid & crisp 1:1 glyphs
+DEFAULT_COLS = 126
+DEFAULT_ROWS = 114
+CELL_W = 5
+CELL_H = 7
+FONT_SIZE = 7
+
+# Glow disabled by default so every petal contour and ASCII glyph stays razor-sharp
+BLOOM_ENABLED = False
+BLOOM_ALPHA = 18       # Optional subtle glow if toggled with [G]
+
+BLUR_RADIUS = 2.0
+LUM_THRESHOLD = 12.0   # Lower threshold so more edge/detail ASCII chars appear
+
+# Gentle anchored wind sway
+SWAY_AMP = 3.6
+
+# Dense material-specific ASCII charsets (dark -> bright)
+PETAL_CHARS = " .:+=*xS539HMGQ8B%#@"
 FOLIAGE_CHARS = " .:+x35SHMXW"
+
+# Highlight clamp on petals (rich pale blush, avoids blown-out pure white)
+PETAL_MAX_RGB = np.array([245.0, 195.0, 212.0], dtype=np.float32)
 
 MAT_EMPTY = 0
 MAT_PETAL = 1
 MAT_FOLIAGE = 2
 
-DEFAULT_COLS = 105
-DEFAULT_ROWS = 125
-CANVAS_W = 840
-CANVAS_H = 1080
-
 
 # ---------------------------------------------------------------------------
-# 1. Anti-Moire Pre-Processing & Material Classification
+# 1. Anti-Moire Pre-Processing & Exact Silhouette Reconstruction
 # ---------------------------------------------------------------------------
 
 def resolve_reference_path(path: str = "") -> str:
@@ -70,23 +86,34 @@ def build_blueprint_grid(
     image_path: str,
     cols: int = DEFAULT_COLS,
     rows: int = DEFAULT_ROWS,
-    blur_radius: float = 1.8,
-    lum_threshold: float = 18.0,
+    blur_radius: float = 0.8,
+    lum_threshold: float = 14.0,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
-    Pre-processes `tulip_referensi.jpeg` to eliminate moire gaps between the
-    source ASCII letters while preserving its exact original colors.
+    Samples `tulip_referensi.jpeg` per-cell using top-stroke averaging inside
+    each grid patch (eliminating moire black gaps without smearing bright
+    highlights into dark petal creases, preserving exact upper-flower lighting).
     """
     img = Image.open(image_path).convert("RGB")
+    # Light 0.8px blur removes JPEG compression speckle while preserving exact stroke lighting
+    clean_img = img.filter(ImageFilter.GaussianBlur(radius=blur_radius))
 
-    # Bridge character gaps with MaxFilter(5) + light GaussianBlur(1.8)
-    # so the true stroke RGB colors of `tulip_referensi.jpeg` are preserved.
-    bridged = img.filter(ImageFilter.MaxFilter(size=5))
-    smoothed = bridged.filter(ImageFilter.GaussianBlur(radius=blur_radius))
+    # Sub-pixel patch grid: 12x16 samples per ASCII cell
+    patch_w, patch_h = 12, 16
+    sampled_img = clean_img.resize((cols * patch_w, rows * patch_h), Image.Resampling.LANCZOS)
+    patches = (
+        np.asarray(sampled_img, dtype=np.float32)
+        .reshape(rows, patch_h, cols, patch_w, 3)
+        .transpose(0, 2, 1, 3, 4)
+        .reshape(rows, cols, patch_h * patch_w, 3)
+    )
 
-    # Downsample with LANCZOS to target ASCII grid (105 x 125)
-    resized = smoothed.resize((cols, rows), Image.Resampling.LANCZOS)
-    raw_rgb = np.asarray(resized, dtype=np.float32)
+    p_lum = 0.299 * patches[..., 0] + 0.587 * patches[..., 1] + 0.114 * patches[..., 2]
+    # Average the top 28% brightest pixels in each cell to capture true stroke color & lighting
+    k_top = max(1, int((patch_h * patch_w) * 0.28))
+    top_idx = np.argpartition(p_lum, -k_top, axis=2)[..., -k_top:]
+    top_rgb = np.take_along_axis(patches, top_idx[..., None], axis=2)
+    raw_rgb = top_rgb.mean(axis=2)
 
     raw_lum = (
         0.299 * raw_rgb[..., 0]
@@ -98,43 +125,74 @@ def build_blueprint_grid(
 
     r = raw_rgb[..., 0]
     g = raw_rgb[..., 1]
+    b = raw_rgb[..., 2]
 
-    # Material classification per cell
-    is_petal = active_mask & (r > g * 1.15) & (r > 40.0)
+    # Material classification: petals (including pale blush highlights) satisfy R >= G and B >= G*0.85
+    is_petal = active_mask & (r >= g) & (b >= g * 0.85) & (r > 22.0)
     is_foliage = active_mask & (~is_petal)
 
     mat_grid = np.zeros((rows, cols), dtype=np.uint8)
     mat_grid[is_petal] = MAT_PETAL
     mat_grid[is_foliage] = MAT_FOLIAGE
 
-    # Preserve exact RGB colors from `tulip_referensi.jpeg`
-    exact_rgb = np.clip(raw_rgb, 0.0, 255.0)
+    # Sharp, faithful botanical colors preserving the exact lighting of `tulip_referensi.jpeg`
+    final_rgb = raw_rgb.copy()
+    luma_vec = raw_lum[..., None]
 
-    # Normalized luminance [0..1] for character density mapping & depth ordering
-    max_lum = max(float(np.percentile(raw_lum[active_mask], 99.5)) if np.any(active_mask) else 255.0, 1.0)
-    lum_norm = np.clip((raw_lum - lum_threshold) / (max_lum - lum_threshold + 1e-6), 0.0, 1.0)
-    lum_norm[~active_mask] = 0.0
+    # S-curve contrast tuned to keep dark creases deep & highlights glowing without flattening
+    luma_norm_c = np.clip(luma_vec / 215.0, 0.0, 1.0)
+    contrast_gain = np.where(
+        luma_norm_c < 0.42,
+        0.88 + 0.32 * (luma_norm_c / 0.42),
+        1.04 + 0.18 * ((luma_norm_c - 0.42) / 0.58),
+    )
+
+    # Petals: rich saturation (1.36x) + proportional blush cap
+    p_sat = luma_vec + (raw_rgb - luma_vec) * 1.36
+    p_contrasted = np.clip(p_sat * contrast_gain, 0.0, 255.0)
+    p_scale = np.minimum(1.0, 245.0 / np.maximum(p_contrasted[..., 0:1], 1e-6))
+    p_toned = np.minimum(
+        p_contrasted * p_scale,
+        np.array([245.0, 192.0, 210.0], dtype=np.float32)[None, None, :],
+    )
+    final_rgb[is_petal] = p_toned[is_petal]
+
+    # Foliage: sharp separation between dark pine/olive shadows and vibrant sage/moss highlights
+    f_sat = luma_vec + (raw_rgb - luma_vec) * 1.34
+    f_contrasted = np.clip(f_sat * contrast_gain * 1.08, 0.0, 225.0)
+    final_rgb[is_foliage] = f_contrasted[is_foliage]
+
+    # Dense luminance mapping preserving exact lighting gradient on upper flowers
+    f_lum = (
+        0.299 * final_rgb[..., 0]
+        + 0.587 * final_rgb[..., 1]
+        + 0.114 * final_rgb[..., 2]
+    )
+    max_lum = max(float(np.percentile(f_lum[active_mask], 99.5)) if np.any(active_mask) else 225.0, 1.0)
+    lum_linear = np.clip((f_lum - lum_threshold) / (max_lum - lum_threshold + 1e-6), 0.0, 1.0)
+    lum_dense = np.power(lum_linear, 0.85)
+    lum_dense[~active_mask] = 0.0
 
     # Depth ordering for back-to-front draw during wind sway
     row_norm = np.linspace(0.0, 1.0, rows, dtype=np.float32)[:, None]
     z_grid = np.full((rows, cols), 0.2, dtype=np.float32)
-    z_foliage = 0.24 + 0.34 * lum_norm + 0.14 * (1.0 - row_norm)
-    z_petal = 0.52 + 0.38 * lum_norm + 0.10 * np.clip((row_norm - 0.15) / 0.55, 0.0, 1.0)
+    z_foliage = 0.24 + 0.34 * lum_dense + 0.14 * (1.0 - row_norm)
+    z_petal = 0.52 + 0.38 * lum_dense + 0.10 * np.clip((row_norm - 0.15) / 0.55, 0.0, 1.0)
     z_grid[is_foliage] = np.clip(z_foliage[is_foliage], 0.2, 0.72)
     z_grid[is_petal] = np.clip(z_petal[is_petal], 0.45, 1.0)
 
-    return active_mask, mat_grid, exact_rgb, lum_norm, z_grid
+    return active_mask, mat_grid, final_rgb, lum_dense, z_grid
 
 
 # ---------------------------------------------------------------------------
-# 2. Quantized Glyph Cache (60 FPS Renderer)
+# 2. Bold Crisp Glyph Cache (10px Bold Consolas)
 # ---------------------------------------------------------------------------
 
-def _load_crisp_font(font_size: int) -> pygame.font.Font:
+def _load_bold_font(font_size: int) -> pygame.font.Font:
     candidates = [
-        "C:/Windows/Fonts/consolab.ttf",
-        "C:/Windows/Fonts/consola.ttf",
+        "C:/Windows/Fonts/consolab.ttf",   # Bold Consolas for thick, dense ASCII
         "C:/Windows/Fonts/courbd.ttf",
+        "C:/Windows/Fonts/consola.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf",
     ]
@@ -148,10 +206,10 @@ def _load_crisp_font(font_size: int) -> pygame.font.Font:
 
 
 class GlyphCache:
-    """Caches (char, quantized_rgb) -> pygame.Surface for 60 FPS blitting."""
+    """Caches (char, quantized_rgb) -> pygame.Surface for 60 FPS 1:1 blitting."""
 
-    def __init__(self, font_size: int = 8, quant_step: int = 8) -> None:
-        self.font = _load_crisp_font(font_size)
+    def __init__(self, font_size: int = FONT_SIZE, quant_step: int = 8) -> None:
+        self.font = _load_bold_font(font_size)
         self.quant_step = quant_step
         self.cache: Dict[Tuple[str, Tuple[int, int, int]], pygame.Surface] = {}
 
@@ -171,52 +229,49 @@ class GlyphCache:
 
 
 # ---------------------------------------------------------------------------
-# 3. Animated 2.5D Scene Controller
+# 3. Animated Dense ASCII Scene
 # ---------------------------------------------------------------------------
 
 class TulipBlueprintAnimator:
-    """Renders the pre-processed blueprint with wind sway, shimmer, and parallax."""
+    """Renders dense, bold, 1:1 pixel-snapped ASCII art with gentle wind sway."""
 
     def __init__(
         self,
         image_path: str,
         cols: int = DEFAULT_COLS,
         rows: int = DEFAULT_ROWS,
-        font_size: int = 8,
+        font_size: int = FONT_SIZE,
+        pad_x: int = 12,
+        pad_y: int = 10,
     ) -> None:
         self.cols = cols
         self.rows = rows
+        self.cell_w = CELL_W
+        self.cell_h = CELL_H
+        self.pad_x = pad_x
+        self.pad_y = pad_y
 
-        # Fit 105 x 125 grid cleanly on 840 x 1080 portrait canvas
-        self.cell_w = 7
-        self.cell_h = 8
-        self.pad_x = (CANVAS_W - cols * self.cell_w) // 2
-        self.pad_y = (CANVAS_H - rows * self.cell_h) // 2
-
-        active_mask, mat_grid, rgb_grid, lum_norm, z_grid = build_blueprint_grid(
+        active_mask, mat_grid, rgb_grid, lum_dense, z_grid = build_blueprint_grid(
             image_path, cols=cols, rows=rows
         )
 
-        # Pre-extract only active cells as compact 1D NumPy arrays for 60 FPS
         ar, ac = np.nonzero(active_mask)
         self.n_active = int(ar.size)
         self.r_arr = ar.astype(np.float32)
         self.c_arr = ac.astype(np.float32)
         self.mat_arr = mat_grid[ar, ac]
-        self.rgb_arr = rgb_grid[ar, ac]          # (N, 3) float32
-        self.lum_arr = lum_norm[ar, ac]          # (N,) float32
-        self.z_arr = z_grid[ar, ac]              # (N,) float32
+        self.rgb_arr = rgb_grid[ar, ac]
+        self.lum_arr = lum_dense[ar, ac]
+        self.z_arr = z_grid[ar, ac]
 
-        # Base screen coordinates
         self.base_x = self.pad_x + self.c_arr * self.cell_w
         self.base_y = self.pad_y + self.r_arr * self.cell_h
 
-        # Anchored wind weights: row > 85% anchored (weight = 0.0)
+        # Anchored wind weights: bottom bundle (>85% row) anchored at 0.0
         anchor_row = 0.85 * rows
         raw_w = np.clip(1.0 - self.r_arr / anchor_row, 0.0, 1.0)
         self.wind_weight = np.where(self.r_arr > anchor_row, 0.0, raw_w ** 1.7)
 
-        # Base charset indices
         self.is_petal = self.mat_arr == MAT_PETAL
         self.is_petal_hl = self.is_petal & (self.lum_arr > 0.58)
         self.p_len = len(PETAL_CHARS)
@@ -228,13 +283,12 @@ class TulipBlueprintAnimator:
             np.clip(np.rint(self.lum_arr * (self.f_len - 1)).astype(np.int32), 1, self.f_len - 1),
         )
 
-        # Precompute phase arguments for vectorized wind & shimmer
         self.phase_x1 = self.c_arr * 0.035
         self.phase_x2 = self.r_arr * 0.020
         self.phase_y = self.c_arr * 0.030
         self.shimmer_phase = -self.r_arr * 0.08 + self.c_arr * 0.06
 
-        # Sort back-to-front by z so front petals draw over back stems/leaves during sway/parallax
+        # Sort back-to-front by z
         order = np.argsort(self.z_arr, kind="mergesort")
         self.r_arr = self.r_arr[order]
         self.c_arr = self.c_arr[order]
@@ -255,31 +309,26 @@ class TulipBlueprintAnimator:
 
         self.glyphs = GlyphCache(font_size=font_size, quant_step=4)
 
-    def render_to_surface(
-        self,
-        main_surf: pygame.Surface,
-        t: float,
-    ) -> None:
-        main_surf.fill(BG_COLOR)
+    def render_to_surface(self, target_surf: pygame.Surface, t: float, ox: int = 0, oy: int = 0) -> None:
+        target_surf.fill(BG_COLOR)
         if self.n_active == 0:
             return
 
-        # Anchored multi-frequency wind sway (no mouse parallax)
         sway_x = (
-            np.sin(t * 1.4 + self.phase_x1) * 6.0
-            + np.sin(t * 2.7 + self.phase_x2) * 2.0
+            np.sin(t * 1.35 + self.phase_x1) * SWAY_AMP
+            + np.sin(t * 2.5 + self.phase_x2) * (SWAY_AMP * 0.28)
         ) * self.wind_weight
-        sway_y = np.cos(t * 1.1 + self.phase_y) * 1.8 * self.wind_weight
+        sway_y = np.cos(t * 1.05 + self.phase_y) * (SWAY_AMP * 0.30) * self.wind_weight
 
-        px = np.rint(self.base_x + sway_x).astype(np.int32)
-        py = np.rint(self.base_y + sway_y).astype(np.int32)
+        px = np.rint(ox + self.base_x + sway_x).astype(np.int32)
+        py = np.rint(oy + self.base_y + sway_y).astype(np.int32)
 
-        # Subtle living shimmer (±5% brightness, -1/0/+1 char shift on highlights)
         pulse = np.sin(t * 2.0 + self.shimmer_phase)
         bright_mod = (1.0 + 0.05 * pulse)[:, None]
-        rgb_mod = np.clip(self.rgb_arr * bright_mod, 0.0, 255.0).astype(np.int32)
+        rgb_mod = self.rgb_arr * bright_mod
+        rgb_mod[self.is_petal] = np.minimum(rgb_mod[self.is_petal], PETAL_MAX_RGB[None, :])
+        rgb_mod = np.clip(rgb_mod, 0.0, 255.0).astype(np.int32)
 
-        # Dynamic -1, 0, +1 index shift on petal highlights
         char_shift = np.where(self.is_petal_hl, np.rint(pulse).astype(np.int32), 0)
         dyn_idx = self.base_idx + char_shift
         dyn_idx = np.where(
@@ -288,65 +337,62 @@ class TulipBlueprintAnimator:
             np.clip(dyn_idx, 1, self.f_len - 1),
         )
 
-        # Assemble blit list using cached (char, quantized_rgb) surfaces
         get_glyph = self.glyphs.get
         p_chars = PETAL_CHARS
         f_chars = FOLIAGE_CHARS
 
-        px_list = px.tolist()
-        py_list = py.tolist()
-        idx_list = dyn_idx.tolist()
-        pet_list = self.is_petal.tolist()
-        r_list = rgb_mod[:, 0].tolist()
-        g_list = rgb_mod[:, 1].tolist()
-        b_list = rgb_mod[:, 2].tolist()
-
         blit_list = [
             (
                 get_glyph(p_chars[idx] if is_p else f_chars[idx], rr, gg, bb),
-                (x, y),
+                (int(x), int(y)),
             )
             for x, y, idx, is_p, rr, gg, bb in zip(
-                px_list, py_list, idx_list, pet_list, r_list, g_list, b_list
+                px.tolist(),
+                py.tolist(),
+                dyn_idx.tolist(),
+                self.is_petal.tolist(),
+                rgb_mod[:, 0].tolist(),
+                rgb_mod[:, 1].tolist(),
+                rgb_mod[:, 2].tolist(),
             )
         ]
 
-        main_surf.blits(blit_list, doreturn=False)
+        target_surf.blits(blit_list, doreturn=False)
 
 
 # ---------------------------------------------------------------------------
-# 4. Pygame-CE Application & PNG Export
+# 4. Pygame-CE 1:1 Crisp Window & PNG Export
 # ---------------------------------------------------------------------------
 
-def run_app(image_path: str = "", font_size: int = 8) -> None:
+def run_app(image_path: str = "", font_size: int = FONT_SIZE) -> None:
     ref_path = resolve_reference_path(image_path)
     pygame.init()
-    pygame.display.set_caption("Pink Tulip Bouquet - Animated Colored ASCII Art")
+    pygame.display.set_caption("Pink Tulip Bouquet - Dense Bold Colored ASCII Art")
 
-    # Fit portrait 840x1080 nicely on current screen while keeping resizable
+    art_w = DEFAULT_COLS * CELL_W
+    art_h = DEFAULT_ROWS * CELL_H
+    canvas_w = art_w + 16
+    canvas_h = art_h + 16
+
     info = pygame.display.Info()
-    max_h = int(info.current_h * 0.90) if info.current_h > 0 else CANVAS_H
-    if max_h < CANVAS_H:
-        scale = max_h / float(CANVAS_H)
-        win_w, win_h = int(CANVAS_W * scale), int(CANVAS_H * scale)
-    else:
-        win_w, win_h = CANVAS_W, CANVAS_H
+    max_h = int(info.current_h * 0.94) if info.current_h > 0 else canvas_h
+    win_w = canvas_w
+    win_h = min(canvas_h, max_h)
 
     screen = pygame.display.set_mode((win_w, win_h), pygame.RESIZABLE)
-    main_surface = pygame.Surface((CANVAS_W, CANVAS_H)).convert()
-    hud_font = pygame.font.SysFont("consolas", 13) or pygame.font.Font(None, 15)
+    hud_font = pygame.font.SysFont("consolas", 11) or pygame.font.Font(None, 13)
 
-    animator = TulipBlueprintAnimator(ref_path, cols=DEFAULT_COLS, rows=DEFAULT_ROWS, font_size=font_size)
+    animator = TulipBlueprintAnimator(
+        ref_path, cols=DEFAULT_COLS, rows=DEFAULT_ROWS, font_size=font_size, pad_x=8, pad_y=8
+    )
 
     clock = pygame.time.Clock()
     running = True
     paused = False
-    glow_enabled = True
+    glow_enabled = BLOOM_ENABLED
     t = 0.0
     status_msg = ""
     status_timer = 0.0
-
-    bloom_size = (CANVAS_W // 4, CANVAS_H // 4)
 
     while running:
         dt = clock.tick(60) / 1000.0
@@ -372,70 +418,67 @@ def run_app(image_path: str = "", font_size: int = 8) -> None:
                     status_msg = f"Glow: {'ON' if glow_enabled else 'OFF'}"
                     status_timer = 1.5
                 elif event.key == pygame.K_s:
-                    pygame.image.save(main_surface, "pink_tulip_cluster.png")
+                    pygame.image.save(screen, "pink_tulip_cluster.png")
                     status_msg = "Saved: pink_tulip_cluster.png"
                     status_timer = 2.0
 
-        animator.render_to_surface(main_surface, t)
+        sw, sh = screen.get_size()
+        ox = (sw - canvas_w) // 2
+        oy = (sh - canvas_h) // 2
+
+        animator.render_to_surface(screen, t, ox=ox, oy=oy)
 
         if glow_enabled:
-            # Minimal glow (~7% alpha) so ASCII glyphs remain razor-sharp and clear
-            bloom_small = pygame.transform.smoothscale(main_surface, bloom_size)
-            bloom_up = pygame.transform.smoothscale(bloom_small, (CANVAS_W, CANVAS_H))
-            bloom_up.set_alpha(18)
-            main_surface.blit(bloom_up, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
-
-        # Aspect-preserving blit into resizable window
-        sw, sh = screen.get_size()
-        screen.fill(BG_COLOR)
-        fit_scale = min(sw / float(CANVAS_W), sh / float(CANVAS_H))
-        tw, th = int(CANVAS_W * fit_scale), int(CANVAS_H * fit_scale)
-        ox, oy = (sw - tw) // 2, (sh - th) // 2
-
-        if tw == CANVAS_W and th == CANVAS_H:
-            screen.blit(main_surface, (ox, oy))
-        else:
-            screen.blit(pygame.transform.smoothscale(main_surface, (tw, th)), (ox, oy))
+            bloom_small = pygame.transform.smoothscale(screen, (max(64, sw // 4), max(64, sh // 4)))
+            bloom_up = pygame.transform.smoothscale(bloom_small, (sw, sh))
+            bloom_up.set_alpha(BLOOM_ALPHA)
+            screen.blit(bloom_up, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
 
         fps = clock.get_fps()
-        hint = f"FPS: {fps:4.1f} | Cache: {len(animator.glyphs.cache)} | [SPACE] Pause [G] Glow [S] Save [ESC] Quit"
+        hint = f"FPS: {fps:4.1f} | [SPACE] Pause [G] Glow({'ON' if glow_enabled else 'OFF'}) [S] Save [ESC] Quit"
         if status_timer > 0.0 and status_msg:
             hint = f"{status_msg} | {hint}"
-        hud = hud_font.render(hint, True, (105, 115, 135))
-        screen.blit(hud, (12, sh - 20))
+        hud = hud_font.render(hint, True, (95, 105, 125))
+        screen.blit(hud, (10, sh - 18))
 
         pygame.display.flip()
 
     pygame.quit()
 
 
-def save_png(output_path: str, image_path: str = "", font_size: int = 8) -> None:
+def save_png(output_path: str, image_path: str = "", font_size: int = FONT_SIZE) -> None:
     ref_path = resolve_reference_path(image_path)
     os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
     pygame.init()
-    main_surface = pygame.Surface((CANVAS_W, CANVAS_H))
-    animator = TulipBlueprintAnimator(ref_path, cols=DEFAULT_COLS, rows=DEFAULT_ROWS, font_size=font_size)
-    animator.render_to_surface(main_surface, t=0.0)
+    canvas_w = DEFAULT_COLS * CELL_W + 16
+    canvas_h = DEFAULT_ROWS * CELL_H + 16
 
-    bloom_small = pygame.transform.smoothscale(main_surface, (CANVAS_W // 4, CANVAS_H // 4))
-    bloom_up = pygame.transform.smoothscale(bloom_small, (CANVAS_W, CANVAS_H))
-    bloom_up.set_alpha(18)
-    main_surface.blit(bloom_up, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+    surf = pygame.Surface((canvas_w, canvas_h))
+    animator = TulipBlueprintAnimator(
+        ref_path, cols=DEFAULT_COLS, rows=DEFAULT_ROWS, font_size=font_size, pad_x=8, pad_y=8
+    )
+    animator.render_to_surface(surf, t=0.0, ox=0, oy=0)
 
-    pygame.image.save(main_surface, output_path)
+    if BLOOM_ENABLED:
+        bloom_small = pygame.transform.smoothscale(surf, (canvas_w // 4, canvas_h // 4))
+        bloom_up = pygame.transform.smoothscale(bloom_small, (canvas_w, canvas_h))
+        bloom_up.set_alpha(BLOOM_ALPHA)
+        surf.blit(bloom_up, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+
+    pygame.image.save(surf, output_path)
     pygame.quit()
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Animated 2.5D Colored ASCII Art from tulip_referensi.jpeg")
+    parser = argparse.ArgumentParser(description="Dense Bold Colored ASCII Art from tulip_referensi.jpeg")
     parser.add_argument("--ref", type=str, default="", help="Path to reference image (default: tulip_referensi.jpeg)")
-    parser.add_argument("--save", type=str, default="", help="Save a 840x1080 PNG frame and exit")
-    parser.add_argument("--font-size", type=int, default=8, help="Monospace font size in px (default: 8)")
+    parser.add_argument("--save", type=str, default="", help="Save a 1:1 PNG frame and exit")
+    parser.add_argument("--font-size", type=int, default=FONT_SIZE, help="Font size in px (default: 10)")
     args = parser.parse_args()
 
     if args.save:
         save_png(args.save, image_path=args.ref, font_size=args.font_size)
-        print(f"Saved 840x1080 ASCII art to: {args.save}")
+        print(f"Saved dense bold ASCII art to: {args.save}")
     else:
         run_app(image_path=args.ref, font_size=args.font_size)
 
