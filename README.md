@@ -49,6 +49,36 @@ Simulasi prosedural atmosferik yang menceritakan perjalanan sebutir roh api mela
 
 ---
 
+### 2. 🌷 [Pink Tulip in the Night Meadow](pink_tulip/)
+> **Status: Selesai & Aktif**
+
+Aplikasi pemutar video singkat prosedural berdurasi 24 detik dengan latar padang rumput malam berbintang, bulan sabit, serta ratusan bunga redup yang mengiringi satu bunga tulip pink utama saat mulai bercahaya dan melepas pendaran serbuk sari.
+
+* **Fitur Utama**:
+  * *3-Phase Narrative Animation*: `NIGHT MEADOW` ($0.0\text{s} - 5.2\text{s}$), `AWAKENING` ($5.2\text{s} - 9.2\text{s}$), dan `PINK TULIP GLOW` ($t \ge 9.2\text{s}$).
+  * *Cinematic Player*: Bingkai *letterbox* lengkap dengan *progress bar*, watermark, serta kontrol interaktif (`[SPASI]`, `[R]`, `[S]`, `[ESC]`).
+* **Direktori Proyek**: [`pink_tulip/`](pink_tulip/)
+* **Dokumentasi Lengkap**: Baca panduan di [`pink_tulip/README.md`](pink_tulip/README.md).
+
+---
+
+### 3. 💐 [Pink Tulip Cluster](pink_tulip_cluster/)
+> **Status: Selesai & Aktif**
+
+Aplikasi **Animated Colored ASCII Art** beresolusi padat (`126×114` grid pada jendela *portrait* `646×814`) yang menampilkan buket 6 bunga tulip pink dengan warna botanis tajam (*deep wine*, *dusty rose*, *soft blush*, *cool sage*, dan *warm olive*) serta animasi angin lembut *real-time*.
+
+* **Fitur Utama**:
+  * *Anti-Moiré Top-Stroke Sampling*: Memetakan blueprint [`tulip_referensi.jpeg`](pink_tulip_cluster/tulip_referensi.jpeg) per sel (`12×16` sub-piksel) untuk menjaga pencahayaan dan kontras asli tanpa celah kosong.
+  * *Material-Specific Charsets*: Memisahkan ramp karakter kelopak (`PETAL_CHARS`) dan batang/daun (`FOLIAGE_CHARS`).
+  * *Quantized Glyph Cache*: Sistem cache `(char, quantized_rgb) -> pygame.Surface` dengan *blitting* `1:1` integer tajam di `30–60+ FPS`.
+  * *Anchored Wind & Living Shimmer*: Goyangan angin terjangkar di ikatan batang bawah dan kilau hidup tipis pada *highlight* kelopak.
+* **Direktori Proyek**: [`pink_tulip_cluster/`](pink_tulip_cluster/)
+* **Dokumentasi Lengkap**: Baca panduan lengkap di [`pink_tulip_cluster/README.md`](pink_tulip_cluster/README.md).
+
+![Pink Tulip Cluster Preview](pink_tulip_cluster/pink_tulip_cluster.png)
+
+---
+
 ## 🚀 Konsep Mendatang (*Coming Soon & Roadmap*)
 
 Repositori ini akan terus berkembang dengan berbagai eksplorasi konsep seni ASCII lainnya:
@@ -70,12 +100,22 @@ Repositori ini akan terus berkembang dengan berbagai eksplorasi konsep seni ASCI
 ASCII/
 ├── README.md                  # Dokumentasi utama repositori ASCII Art
 ├── .gitignore                 # Konfigurasi filter berkas Git
-└── candle_flame/              # Proyek: Candle Flame & Flying Fire
-    ├── candle.py              # Engine visualizer prosedural
-    ├── requirements.txt       # Dependensi pustaka Python
-    ├── README.md              # Dokumentasi teknis proyek & alur fase visual
-    ├── README.txt             # Panduan ringkas offline
-    └── images/                # Dokumentasi visual & penyimpanan screenshot
+├── candle_flame/              # Proyek 1: Candle Flame & Flying Fire
+│   ├── candle.py              # Engine visualizer prosedural
+│   ├── requirements.txt       # Dependensi pustaka Python
+│   ├── README.md              # Dokumentasi teknis proyek & alur fase visual
+│   ├── README.txt             # Panduan ringkas offline
+│   └── images/                # Dokumentasi visual & penyimpanan screenshot
+├── pink_tulip/                # Proyek 2: Pink Tulip in the Night Meadow
+│   ├── tulip.py               # Engine video singkat 24 detik
+│   ├── requirements.txt       # Dependensi pustaka Python
+│   └── README.md              # Dokumentasi konsep & kontrol pemutar
+└── pink_tulip_cluster/        # Proyek 3: Pink Tulip Cluster (Colored ASCII)
+    ├── pink_tulip_art.py      # Engine 1:1 Colored ASCII Art (pygame-ce + numpy + PIL)
+    ├── tulip_referensi.jpeg   # Gambar blueprint referensi utama
+    ├── pink_tulip_cluster.png # Hasil render / screenshot resolusi 646x814
+    ├── requirements.txt       # Dependensi (numpy, pygame-ce, pillow)
+    └── README.md              # Dokumentasi teknis & panduan penggunaan
 ```
 
 ---
