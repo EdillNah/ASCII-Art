@@ -1,50 +1,36 @@
 # Pink Tulip Cluster - ASCII Art Short Video
 
-Aplikasi pemutar video singkat prosedural **murni berbasis karakter ASCII (*ASCII Shader Architecture*)**.
+Karya seni **colored ASCII art prosedural**, dirender *real-time* dengan NumPy + pygame-ce. Tidak ada gambar atau tekstur input eksternal: seluruh kelopak, batang, dan daun dihitung secara matematis sebagai medan 3D, lalu dipetakan ke karakter ASCII berpalet.
 
 > [!NOTE]
 > **AI Assistance Disclaimer**
 > Proyek ini, termasuk formulasi matematika prosedural, algoritma shader visual, dan dokumentasinya, dikembangkan dengan bantuan alat kecerdasan buatan (*AI tools*).
 
-> [!IMPORTANT]
-> **Status: Dalam Pengerjaan (*Work in Progress*)**
-> Folder ini baru berisi dokumentasi konsep. Berkas engine (`tulip_cluster.py`) belum dibuat.
-
 ---
 
-## Konsep & Alur Cerita Video Singkat
+## Konsep Visual
 
-Variasi dari proyek [`pink_tulip`](../pink_tulip/). Bedanya: bukan satu tangkai tunggal, melainkan **satu rumpun (*cluster*) tulip pink dengan beberapa tangkai sekaligus** yang tumbuh dari satu titik tanah — kuncup utama di tengah, diapit tangkai-tangkai pendek di kiri dan kanan.
+Satu rumpun (*cluster*) **5 tangkai tulip pink** dengan tinggi dan sudut kemiringan berbeda, tumbuh dari dasar frame, diapit 8 daun pita yang melengkung.
 
-1. **Lapangan Malam yang Luas (`NIGHT MEADOW`, $t = 0.0\text{s} - 5.2\text{s}$)**:
-   * Sudut pandang (*POV*) berdiri di tengah lapangan luas pada malam hari di bawah langit berbintang dan bulan besar.
-   * Hamparan rumput bergoyang ditiup angin malam bersama ratusan bunga berbagai jenis (aster, lavender, *bellflower*, dan bunga bintang) yang tampak redup.
-   * Di tengah lapangan tumbuh **satu rumpun tulip pink bertangkai banyak**, semuanya masih redup dan menyatu dengan malam.
-2. **Mulai Bercahaya (`AWAKENING`, $t = 5.2\text{s} - 9.2\text{s}$)**:
-   * Cahaya lembut mulai berdenyut dari kuncup utama, lalu merambat ke tangkai-tangkai lain satu per satu (*cascade*).
-3. **Bercahaya Terang di Tengah Banyaknya Bunga (`PINK TULIP GLOW`, $t \ge 9.2\text{s}$)**:
-   * Seluruh rumpun memancarkan cahaya terang, berdenyut bergantian (*staggered pulse*) antar tangkai sehingga terlihat hidup.
-   * Gelombang cahaya lembut menerangi rumput sekitar dan menerbangkan serbuk sari bercahaya ke langit malam.
+* **Kuncup**: cangkir (*goblet*) 6 kelopak cekung yang terbuka, dilihat dari sudut 32° sehingga rongga dalam (*throat*) ikut terlihat. Kelopak depan lebih tinggi dan membungkus mangkuk, kelopak belakang lebih rendah agar rongga plum gelap tetap terbaca, dengan rim lavender-pink pucat di tepinya dan pusat kuning-hijau di dasarnya.
+* **Gradasi pink**: rongga plum gelap (`#3E142A`), magenta tua di bayangan (`#782A4C`), dusty mauve sebagai warna utama (`#B06482`), lalu lavender-pink pucat (`#D69EB8`) hingga rim paling terang (`#EECEDC`).
+* **Batang**: ramping, memeluk kurva Bezier lembut; hijau zaitun gelap dengan tepi lumut yang terkena cahaya.
+* **Daun**: panjang, meruncing, beriak lembut; hijau sage dingin (emerald/teal tua) agar kontras dengan batang.
+* **Latar**: gelap pekat `#050507` dengan satu kolam cahaya lembut di belakang buket, ditambah *bloom* halus agar pink dan hijau tampak menyala.
+* **Rekat dan rapi**: karakter dipilih dari ramp densitas `.-=+*#%@`, warnanya tetap per sel (TrueColor), bukan warna global.
 
----
+### Model Pencahayaan
 
-## Rencana Teknis (Belum Diimplementasikan)
+Satu *key light* arah atas-depan-kiri untuk seluruh frame:
 
-| Aspek | Rencana |
+| Komponen | Peran |
 | :--- | :--- |
-| **Struktur** | Satu `tulip_obj` berisi daftar $N$ tangkai: `(x_base, tinggi, skala, fase_goyang, fase_denyut)` |
-| **Denyut cahaya** | `glow_i = smoothstep(t, start_i, start_i + ramp)` — tiap tangkai punya `start_i` berbeda |
-| **Kuncup** | Reuse formulasi 3-kelopak dari `pink_tulip`; ukuran kuncup utama ~1.3× kuncup samping |
-| **Batang** | S-Curve per tangkai, `sway_i = A_i * sin(f_i * t + phi_i)` agar goyangan tak serempak |
-| **Performa** | Semua tangkai digambar dalam satu jendela sempit yang sama; bloom tetap per 3 frame |
-
----
-
-## Tampilan Pemutar Video Singkat
-
-* **Bingkai Sinematik (*Letterbox*)** lengkap dengan **Progress Bar** berdurasi 24 detik.
-* **Watermark Judul Luar & Atas**: `ASCII - Ajetz_`
-* **Watermark Layar (Sudut Kiri Bawah)**: `@aidildn_ · 2026`
+| `wrap_diffuse` | Difusi terbungkus: batas terang/gelap lembut, tanpa pita keras |
+| `AMBIENT` 0.14 | Lantai bayangan konsisten di semua material |
+| Spesular sempit | Satu kilau kecil, tidak menyebar jadi bercak putih |
+| Rim (Fresnel) | Hanya di tepi atas kelopak, mengunci siluet |
+| Ambient occlusion | Rongga dalam cangkir dan celah antar kelopak menggelap halus |
+| `soft_clip` | Highlight melandai di atas 0.72, jadi tidak menumpuk jadi satu bidang `@` |
 
 ---
 
@@ -53,16 +39,26 @@ Variasi dari proyek [`pink_tulip`](../pink_tulip/). Bedanya: bukan satu tangkai 
 ```bash
 cd pink_tulip_cluster
 pip install -r requirements.txt
-python tulip_cluster.py
+python pink_tulip_art.py
 ```
 
-### Tombol Kontrol Interaktif (direncanakan sama dengan `pink_tulip`)
+### Mode lain
+
+```bash
+python pink_tulip_art.py --save hasil.png      # Simpan satu frame resolusi tinggi (PNG)
+python pink_tulip_art.py --terminal            # Cetak satu frame ANSI TrueColor 24-bit ke terminal
+python pink_tulip_art.py --charset block       # Ramp karakter blok: ░▒▓█
+python pink_tulip_art.py --cols 160 --rows 170 --font-size 10
+```
+
+### Tombol Kontrol Interaktif
 
 | Tombol | Fungsi |
 | :---: | :--- |
-| **`[SPASI]`** | Jeda (*Pause*) atau Lanjut video |
-| **`[R]`** | Mengulang video dari awal (*Restart*) |
-| **`[S]`** | Mengambil tangkapan layar (*Screenshot*) ke format `.png` |
+| **`[SPASI]`** | Jeda (*Pause*) atau lanjut animasi |
+| **`[G]`** | Nyalakan/matikan lapisan *bloom glow* |
+| **`[C]`** | Ganti ramp karakter (`classic` / `shader` / `block`) |
+| **`[S]`** | Simpan tangkapan layar (*screenshot*) `.png` |
 | **`[ESC]`** | Keluar dari aplikasi |
 
 ---
