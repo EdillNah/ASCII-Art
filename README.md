@@ -45,8 +45,6 @@ Simulasi prosedural atmosferik yang menceritakan perjalanan sebutir roh api mela
 * **Direktori Proyek**: [`candle_flame/`](candle_flame/)
 * **Dokumentasi Lengkap**: Baca panduan mendalam di [`candle_flame/README.md`](candle_flame/README.md).
 
-![Candle Flame Preview](candle_flame/images/ajetz_candle_1795201156.png)
-
 ---
 
 ### 2. 🌷 [Pink Tulip in the Night Meadow](pink_tulip/)
