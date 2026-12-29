@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-Planetary Incursion - Single-Source Continuity Voronoi Shatter
-==============================================================
-Uses ONLY ONE source image (`tabrakan` / `tabrakan ref`) for ALL 4 phases
-so continent orientation, blue atmospheres, and sphere positions are 100%
-identical across every transition with ZERO visual jumps:
-  - Extracts 2 clean circular planet sprites (Planet 1 & Planet 2) with
-    collision fire suppressed into a separate `impact_fire_layer`.
-  - Applies selective landmass enhancement (`LAND_BOOST = 1.45`) with deep
-    black shadows preserved (`SHADOW_THRESHOLD = 24`).
+Planetary Incursion - 100% Procedural Earth Colored ASCII Art
+=============================================================
+Fully procedural (ZERO external image assets, no Pillow required):
+  - Generates two 3D ray-cast Earth globes directly in numpy using embedded
+    geographic continent outlines (Americas, Europe, Africa, Asia, Australia,
+    Greenland, Madagascar, Japan, Indonesia, polar ice caps), desert/forest
+    biomes, cobalt oceans, wispy clouds, terminator golden city lights, and
+    a RAZOR-SHARP ASCII atmospheric rim light (no blurry glow halo).
+  - Builds a jagged molten Impact Fire Layer right along the contact seam.
   - Phase 1 (0.0s -  5.5s): Slow opposing convergence (0.84x -> 1.0, 1.16x -> 1.0)
   - Phase 2 (5.5s -  9.0s): Fade-in Impact Fire Layer (0.4s) + magma cracks + shake
   - Phase 3 (9.0s - 13.0s): Voronoi chunk shattering (38 rocky chunks + 175 sparks)
@@ -17,7 +17,7 @@ identical across every transition with ZERO visual jumps:
 Controls:
   SPACE : Pause / Resume
   R     : Restart from 0.0s
-  B     : Toggle Selective Bloom ON / OFF
+  B     : Toggle optional Bloom ON / OFF
   S     : Save screenshot PNG
   ESC   : Exit
 """
@@ -29,19 +29,23 @@ import math
 import os
 import random
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pygame
-from PIL import Image, ImageFilter
 
 # ---------------------------------------------------------------------------
 # TOP-LEVEL TUNING CONFIGURATION
 # ---------------------------------------------------------------------------
 
-ASSET_KEYS = {
-    "impact": ["tabrakan", "tabrakan ref", "tabrakan_ref"],
-}
+# Procedural Earth Surface Tuning
+PLANET_1_SEED = 17
+PLANET_2_SEED = 43
+P1_CENTER_LONLAT = (-32.0, 18.0)   # Planet 1: Americas + Atlantic + Europe/Africa
+P2_CENTER_LONLAT = (58.0, 8.0)     # Planet 2: Africa + Arabia + India + Asia + Australia
+ATMO_THICKNESS = 0.085             # Crisp thin ASCII rim light band width (ratio of R)
+CLOUD_AMOUNT = 0.24                # Subtle cloud veil (keeps continents super readable)
+CITY_LIGHT_DENSITY = 0.78          # Golden city lights on dark dusk coastlines
 
 # Timeline boundaries in seconds (total 17.0s)
 PHASE_TIMES = (0.0, 5.5, 9.0, 13.0, 17.0)
@@ -52,28 +56,34 @@ P1_START_SCALE = 0.84              # Planet 1 (upper-left) grows 0.84 -> 1.00
 P2_START_SCALE = 1.16              # Planet 2 (lower-right) shrinks 1.16 -> 1.00
 INITIAL_GAP_CELLS = 10             # Close starting separation (~8-12 grid cells)
 
-# Exact measured sphere geometry in (160 x 75) grid space (CELL_W=8, CELL_H=9)
-P1_CENTER = (66.0, 23.0)
-P2_CENTER = (91.0, 51.0)
-PLANET_RADIUS_PX = 174.0           # Exact circular radius in screen pixels
-IMPACT_CENTER_PCT = (0.495, 0.495) # Contact point right between P1 & P2
+# Exact sphere geometry in (160 x 75) grid space (CELL_W=8, CELL_H=9)
+P1_CENTER = (65.0, 26.0)
+P2_CENTER = (92.0, 48.0)
+PLANET_RADIUS_PX = 156.0           # Exact circular radius in screen pixels (fits with headroom)
+IMPACT_CENTER_PCT = (0.491, 0.493) # Contact point right between P1 & P2
 
-# Selective Landmass Enhancement & Fire Suppression
-LAND_BOOST = 1.45                  # Continent / island brightness boost (1.35 - 1.50)
-LAND_GAMMA = 0.78                  # Mild gamma lift for readable island contours
-SHADOW_THRESHOLD = 24              # Deep shadow cutoff (<= 24 stays pure #030406)
-FIRE_SUPPRESS_RADIUS = 172.0       # Radius (px) around contact seam to clean fire for Phase 1
+# Selective Landmass Enhancement & Shadow Cutoff
+LAND_BOOST = 1.18                  # Crisp Earth green/tan saturation & clarity
+LAND_GAMMA = 0.88                  # Balanced midtone lift (keeps ocean blue & deserts warm)
+SHADOW_THRESHOLD = 14              # Deep night shadow cutoff (<= 14 stays pure #030406)
 
 # Phase 3: Voronoi Chunk Shatter
 CHUNK_COUNT = 38
 FINE_DEBRIS_COUNT = 175
 SHATTER_SPEED = 1.0
 
-# Effects & Performance
+# Effects & Performance (Crisp ASCII by default — NO blurry glow halo!)
 SHAKE_INTENSITY = 1.0
-BLOOM_ENABLED = True
-BLOOM_ALPHA = 42                   # ~16% selective additive glow
-BLOOM_LUM_CUTOFF = 128.0
+BLOOM_ENABLED = False              # Toggleable at runtime with [B]
+BLOOM_ALPHA = 32
+BLOOM_LUM_CUTOFF = 165.0
+
+# Optional blurry outer rim glow (OFF by default — rim light is crisp ASCII chars)
+RIM_GLOW_ENABLED = False
+RIM_GLOW_INTENSITY = 0.55
+RIM_GLOW_SPREAD = 6
+RIM_COLOR = (65, 185, 255)
+RIM_FADE_DURATION = 1.2
 
 # Window & Dense ASCII Grid (16:9 landscape, integer pixel snapping)
 WINDOW_W = 1280
@@ -85,11 +95,9 @@ CELL_H = 9
 FONT_SIZE = 10
 BG_COLOR = (3, 4, 6)  # #030406
 
-# Pre-processing (<= 0.5 blur + UnsharpMask for crisp coastlines)
-BLUR_RADIUS = 0.35
-
 # Material-Aware Charsets (dark -> bright)
 LAND_CHARS = " .:+xshWMH8#"
+OCEAN_CHARS = " .:-~=+*x%"
 ATMO_CHARS = " .:-=ox358B#@"
 FIRE_CHARS = " .:+*x%$#@"
 CITY_CHARS = "*$#"
@@ -99,6 +107,76 @@ MAT_LAND = 1
 MAT_ATMO = 2
 MAT_FIRE = 3
 MAT_CITY = 4
+MAT_OCEAN = 5
+
+# ---------------------------------------------------------------------------
+# Embedded Earth Continent Outlines (lon, lat in degrees — ZERO external files)
+# ---------------------------------------------------------------------------
+
+EARTH_CONTINENTS: Tuple[Sequence[Tuple[float, float]], ...] = (
+    # North America
+    (
+        (-168, 66), (-162, 55), (-145, 60), (-130, 54), (-124, 48), (-123, 38),
+        (-117, 32), (-110, 23), (-104, 19), (-92, 15), (-83, 9), (-78, 8),
+        (-81, 14), (-87, 21), (-90, 21), (-97, 20), (-97, 26), (-90, 29),
+        (-83, 29), (-80, 25), (-81, 31), (-76, 35), (-74, 41), (-69, 44),
+        (-61, 46), (-66, 51), (-56, 52), (-64, 60), (-78, 62), (-82, 54),
+        (-92, 57), (-95, 63), (-108, 68), (-128, 70), (-150, 71), (-164, 69),
+    ),
+    # Greenland
+    (
+        (-52, 60), (-42, 61), (-30, 68), (-18, 75), (-22, 82), (-46, 83),
+        (-66, 78), (-56, 70),
+    ),
+    # South America
+    (
+        (-79, 9), (-72, 12), (-62, 10), (-50, 1), (-35, -6), (-38, -14),
+        (-42, -23), (-48, -28), (-53, -35), (-63, -41), (-67, -54), (-73, -53),
+        (-73, -40), (-71, -28), (-71, -18), (-81, -5), (-78, 2),
+    ),
+    # Europe
+    (
+        (-9, 37), (-9, 43), (-2, 43), (-4, 48), (2, 51), (8, 54), (10, 58),
+        (5, 61), (12, 67), (26, 71), (32, 69), (40, 67), (58, 69), (60, 52),
+        (42, 46), (29, 45), (27, 40), (22, 37), (18, 41), (13, 45), (16, 38),
+        (10, 44), (5, 43), (0, 39), (-5, 36),
+    ),
+    # UK & Ireland
+    ((-6, 50), (-5, 58), (0, 58), (2, 52), (-2, 50)),
+    # Africa
+    (
+        (-17, 15), (-15, 22), (-10, 30), (-6, 35), (10, 37), (11, 33),
+        (20, 32), (32, 31), (36, 22), (43, 12), (51, 11), (42, -2),
+        (40, -14), (35, -24), (28, -33), (18, -34), (14, -22), (12, -10),
+        (9, 4), (2, 6), (-8, 5), (-16, 11),
+    ),
+    # Madagascar
+    ((44, -25), (49, -13), (50, -17), (47, -25)),
+    # Asia
+    (
+        (27, 40), (36, 37), (40, 31), (35, 22), (43, 13), (58, 22), (52, 26),
+        (48, 30), (57, 25), (67, 25), (72, 20), (77, 8), (82, 16), (89, 22),
+        (96, 16), (100, 13), (104, 1), (100, 6), (104, 10), (109, 13), (106, 20),
+        (114, 22), (121, 28), (122, 35), (128, 35), (130, 42), (140, 48),
+        (142, 56), (160, 58), (162, 51), (170, 60), (178, 66), (165, 70),
+        (140, 72), (114, 74), (86, 72), (60, 69), (60, 52), (42, 46), (34, 42),
+    ),
+    # Japan
+    ((130, 32), (135, 34), (141, 37), (144, 44), (140, 43), (136, 36), (130, 34)),
+    # Sumatra / Java
+    ((95, 5), (105, -6), (115, -8), (114, -10), (102, -6), (94, 3)),
+    # Borneo
+    ((109, 1), (116, 6), (119, 1), (116, -4), (110, -2)),
+    # Philippines
+    ((120, 18), (124, 14), (126, 7), (122, 6), (120, 13)),
+    # Australia
+    (
+        (114, -22), (122, -16), (131, -12), (137, -15), (142, -11), (146, -18),
+        (153, -28), (150, -37), (140, -38), (132, -32), (116, -34), (113, -27),
+    ),
+    # New Zealand
+    ((168, -46), (174, -41), (178, -37), (174, -36), (169, -43)),
+)
 
 
 # ---------------------------------------------------------------------------
@@ -160,150 +238,353 @@ def step_down_char(orig_ch: str, cool: float) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Single-Source Loader, Fire Suppression & Selective Landmass Enhancement
+# Procedural 3D Noise & Earth Globe Generator (Zero External Images)
 # ---------------------------------------------------------------------------
 
-def find_asset_path(base_names: List[str]) -> str:
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    search_dirs = [script_dir, os.getcwd()]
-    extensions = (".jpeg", ".jpg", ".png")
-
-    for directory in search_dirs:
-        if not os.path.isdir(directory):
-            continue
-        lower_map = {f.lower(): f for f in os.listdir(directory)}
-        for name in base_names:
-            for ext in extensions:
-                candidate = (name + ext).lower()
-                if candidate in lower_map:
-                    return os.path.join(directory, lower_map[candidate])
-
-    raise FileNotFoundError(
-        f"Asset not found for {base_names} (.jpg/.jpeg/.png) in {search_dirs}"
+def _hash3_value(ix: np.ndarray, iy: np.ndarray, iz: np.ndarray, seed: int) -> np.ndarray:
+    h = (
+        ix * np.int64(374761393)
+        + iy * np.int64(668265263)
+        + iz * np.int64(2147483647)
+        + np.int64(seed * 1274126177)
     )
+    h = (h ^ (h >> 13)) * np.int64(1274126177)
+    h = h ^ (h >> 16)
+    return ((h & np.int64(0xFFFF)).astype(np.float32) / 32767.5) - 1.0
 
 
-def load_single_source_grid(path: str, cols: int = GRID_COLS, rows: int = GRID_ROWS) -> np.ndarray:
+def _value_noise_3d(x: np.ndarray, y: np.ndarray, z: np.ndarray, seed: int) -> np.ndarray:
+    ix = np.floor(x).astype(np.int64)
+    iy = np.floor(y).astype(np.int64)
+    iz = np.floor(z).astype(np.int64)
+
+    fx = (x - ix).astype(np.float32)
+    fy = (y - iy).astype(np.float32)
+    fz = (z - iz).astype(np.float32)
+
+    ux = fx * fx * (3.0 - 2.0 * fx)
+    uy = fy * fy * (3.0 - 2.0 * fy)
+    uz = fz * fz * (3.0 - 2.0 * fz)
+
+    c000 = _hash3_value(ix, iy, iz, seed)
+    c100 = _hash3_value(ix + 1, iy, iz, seed)
+    c010 = _hash3_value(ix, iy + 1, iz, seed)
+    c110 = _hash3_value(ix + 1, iy + 1, iz, seed)
+    c001 = _hash3_value(ix, iy, iz + 1, seed)
+    c101 = _hash3_value(ix + 1, iy, iz + 1, seed)
+    c011 = _hash3_value(ix, iy + 1, iz + 1, seed)
+    c111 = _hash3_value(ix + 1, iy + 1, iz + 1, seed)
+
+    x00 = c000 + (c100 - c000) * ux
+    x10 = c010 + (c110 - c010) * ux
+    x01 = c001 + (c101 - c001) * ux
+    x11 = c011 + (c111 - c011) * ux
+
+    y0 = x00 + (x10 - x00) * uy
+    y1 = x01 + (x11 - x01) * uy
+    return y0 + (y1 - y0) * uz
+
+
+def _fbm_3d(
+    x: np.ndarray,
+    y: np.ndarray,
+    z: np.ndarray,
+    seed: int,
+    octaves: int = 4,
+    lacunarity: float = 2.05,
+    gain: float = 0.52,
+) -> np.ndarray:
+    total = np.zeros_like(x, dtype=np.float32)
+    amp = 0.5
+    freq = 1.0
+    norm = 0.0
+    for o in range(octaves):
+        total += _value_noise_3d(x * freq, y * freq, z * freq, seed + o * 31) * amp
+        norm += amp
+        freq *= lacunarity
+        amp *= gain
+    return total / max(1e-6, norm)
+
+
+def _points_in_poly(lon: np.ndarray, lat: np.ndarray, poly: Sequence[Tuple[float, float]]) -> np.ndarray:
+    """Vectorized ray-casting point-in-polygon in (lon, lat) degree coordinates."""
+    inside = np.zeros(lon.shape, dtype=bool)
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        cond = (y1 > lat) != (y2 > lat)
+        denom = (y2 - y1) if abs(y2 - y1) > 1e-6 else 1e-6
+        x_int = (x2 - x1) * (lat - y1) / denom + x1
+        inside ^= cond & (lon < x_int)
+    return inside
+
+
+def _earth_land_mask(lon: np.ndarray, lat: np.ndarray, coast_jitter: np.ndarray) -> np.ndarray:
+    """Evaluates real Earth continents + Antarctica with subtle organic coastline jitter."""
+    j_lon = lon + coast_jitter * 2.8
+    j_lat = lat + coast_jitter * 2.0
+    land = np.zeros(lon.shape, dtype=bool)
+    for poly in EARTH_CONTINENTS:
+        land |= _points_in_poly(j_lon, j_lat, poly)
+    # Antarctica polar cap
+    land |= (j_lat < -68.0 + coast_jitter * 3.5)
+    return land
+
+
+def _earth_desert_mask(lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+    """Major arid/desert regions (Sahara, Arabia, Outback, SW US, Gobi) for authentic Earth hues."""
+    sahara = (lon > -16.0) & (lon < 36.0) & (lat > 14.0) & (lat < 33.0)
+    arabia = (lon > 36.0) & (lon < 60.0) & (lat > 14.0) & (lat < 32.0)
+    gobi = (lon > 85.0) & (lon < 112.0) & (lat > 37.0) & (lat < 46.0)
+    outback = (lon > 118.0) & (lon < 142.0) & (lat > -31.0) & (lat < -19.0)
+    sw_us = (lon > -118.0) & (lon < -102.0) & (lat > 24.0) & (lat < 37.0)
+    return sahara | arabia | gobi | outback | sw_us
+
+
+def generate_earth_planet(
+    center: Tuple[float, float],
+    radius_px: float,
+    light_dir: Tuple[float, float, float],
+    center_lonlat: Tuple[float, float],
+    seed: int,
+    rows: int = GRID_ROWS,
+    cols: int = GRID_COLS,
+) -> np.ndarray:
     """
-    Loads `tabrakan` with UnsharpMask(radius=1.5, percent=130) and minimal blur
-    (<= 0.5) before LANCZOS downsampling so coastlines & islands stay crisp.
+    Ray-casts a recognizable 3D Earth sphere onto the ASCII grid:
+      - Real Earth continents, islands, coastlines & polar ice caps
+      - Deep royal/cobalt oceans + shallow turquoise coastal edges
+      - Forest greens, Sahara/Arabia/Outback desert tans, wispy cloud swirls
+      - Golden dusk city lights on coastlines
+      - Crisp razor-sharp ASCII cyan-blue atmospheric rim (NO blurry glow halo!)
     """
-    img = Image.open(path).convert("RGB")
-    img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=130, threshold=2))
-    if BLUR_RADIUS > 0.0:
-        img = img.filter(ImageFilter.GaussianBlur(radius=BLUR_RADIUS))
-
-    src_w, src_h = img.size
-    canvas_px_w = cols * CELL_W
-    canvas_px_h = rows * CELL_H
-    src_aspect = src_w / float(src_h)
-    dst_aspect = canvas_px_w / float(canvas_px_h)
-
-    if src_aspect < dst_aspect:
-        fit_h_px = canvas_px_h
-        fit_w_px = int(round(fit_h_px * src_aspect))
-    else:
-        fit_w_px = canvas_px_w
-        fit_h_px = int(round(fit_w_px / src_aspect))
-
-    fit_cols = max(1, min(cols, int(round(fit_w_px / float(CELL_W)))))
-    fit_rows = max(1, min(rows, int(round(fit_w_px / float(CELL_H))))) if src_aspect >= dst_aspect else max(1, min(rows, int(round(fit_h_px / float(CELL_H)))))
-
-    resized = img.resize((fit_cols, fit_rows), Image.Resampling.LANCZOS)
-    lanczos_arr = np.asarray(resized, dtype=np.float32)
-
-    # Light max3 mix preserves thin coastlines & golden city lights
-    max_img = img.filter(ImageFilter.MaxFilter(size=3)).resize((fit_cols, fit_rows), Image.Resampling.LANCZOS)
-    max_arr = np.asarray(max_img, dtype=np.float32)
-    combined = np.clip(0.72 * lanczos_arr + 0.28 * max_arr, 0.0, 255.0)
-
-    grid = np.zeros((rows, cols, 3), dtype=np.float32)
-    ox = (cols - fit_cols) // 2
-    oy = (rows - fit_rows) // 2
-    grid[oy:oy + fit_rows, ox:ox + fit_cols] = combined
-    return grid
-
-
-def extract_clean_planets_and_fire(
-    grid_raw: np.ndarray,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """
-    Splits `tabrakan` into:
-      planet_1: clean upper-left circular sphere (fire suppressed)
-      planet_2: clean lower-right circular sphere (fire suppressed)
-      clean_full: clean combined `tabrakan` without collision fire
-      impact_fire_layer: isolated fire/spark pixels from the contact seam
-    """
-    rows, cols, _ = grid_raw.shape
     rr, cc = np.meshgrid(
         np.arange(rows, dtype=np.float32),
         np.arange(cols, dtype=np.float32),
         indexing="ij",
     )
+    dx = (cc - center[0]) * CELL_W
+    dy = (rr - center[1]) * CELL_H
+    r_norm = np.hypot(dx, dy) / max(1.0, radius_px)
 
-    # Pixel-space distances from each planet center & impact seam center
-    d1_px = np.hypot((cc - P1_CENTER[0]) * CELL_W, (rr - P1_CENTER[1]) * CELL_H)
-    d2_px = np.hypot((cc - P2_CENTER[0]) * CELL_W, (rr - P2_CENTER[1]) * CELL_H)
+    inside = r_norm <= 1.0
+    rgb = np.zeros((rows, cols, 3), dtype=np.float32)
+    if not np.any(inside):
+        return rgb
 
-    ic_c = cols * IMPACT_CENTER_PCT[0]
-    ic_r = rows * IMPACT_CENTER_PCT[1]
-    d_imp_px = np.hypot((cc - ic_c) * CELL_W, (rr - ic_r) * CELL_H)
+    nx = dx[inside] / radius_px
+    ny = dy[inside] / radius_px
+    nz = np.sqrt(np.maximum(0.0, 1.0 - nx * nx - ny * ny))
 
-    # Diagonal collision seam line (bottom-left -> top-right)
-    seam_dist = np.abs((cc - ic_c) * 0.72 + (rr - ic_r) * 0.92) / float(cols)
+    # Orthographic sphere -> geographic (lon, lat) rotated to center_lonlat
+    lon0 = math.radians(center_lonlat[0])
+    lat0 = math.radians(center_lonlat[1])
+    sin_lat0, cos_lat0 = math.sin(lat0), math.cos(lat0)
 
-    r = grid_raw[..., 0]
-    g = grid_raw[..., 1]
-    b = grid_raw[..., 2]
+    # Note: screen +Y is downward, so north is -ny
+    y_up = -ny
+    sin_lat = np.clip(y_up * cos_lat0 + nz * sin_lat0, -1.0, 1.0)
+    lat = np.degrees(np.arcsin(sin_lat))
+    x_rot = nx
+    z_rot = nz * cos_lat0 - y_up * sin_lat0
+    lon = np.degrees(np.arctan2(x_rot, z_rot) + lon0)
+    lon = ((lon + 180.0) % 360.0) - 180.0
 
-    # Detect fire pixels in central contact zone + thin diagonal spark streaks
-    strong_fire = (r > 160.0) & (r > b * 1.6)
-    warm_glow = (r > 82.0) & (r > b * 1.55) & (r > g * 1.12)
-    in_fire_zone = d_imp_px < FIRE_SUPPRESS_RADIUS
-    in_diagonal_streak = (d_imp_px < FIRE_SUPPRESS_RADIUS * 1.85) & (seam_dist < 0.042)
+    # Subtle 3D noise for organic coastlines, terrain variation & clouds
+    coast_jitter = _fbm_3d(nx * 4.2, ny * 4.2, nz * 4.2, seed + 17, octaves=3)
+    detail = _fbm_3d(nx * 6.5, ny * 6.5, nz * 6.5, seed + 109, octaves=3)
+    clouds = _fbm_3d(nx * 3.0 + 0.5, ny * 4.2 - 0.3, nz * 3.0, seed + 307, octaves=4)
+    city_noise = _value_noise_3d(nx * 18.0, ny * 18.0, nz * 18.0, seed + 521)
 
-    fire_mask = (in_fire_zone & (strong_fire | warm_glow)) | (in_diagonal_streak & warm_glow)
+    is_land = _earth_land_mask(lon, lat, coast_jitter)
+    is_polar = (np.abs(lat) > 68.0 - coast_jitter * 4.0) | ((lat > 61.0) & (lon > -56.0) & (lon < -20.0) & is_land)
+    is_desert = is_land & _earth_desert_mask(lon, lat) & (~is_polar)
 
-    # Separate fire pixels into their own layer
-    impact_fire_layer = np.zeros_like(grid_raw)
-    impact_fire_layer[fire_mask] = grid_raw[fire_mask]
+    # Lighting direction (bright clear Earth view + dramatic curved night crescent)
+    lx, ly, lz = light_dir
+    llen = max(1e-6, math.sqrt(lx * lx + ly * ly + lz * lz))
+    lx, ly, lz = lx / llen, ly / llen, lz / llen
+    ndotl = np.clip(nx * lx + ny * ly + nz * lz, -1.0, 1.0)
+    diffuse = np.clip((ndotl + 0.14) / 1.14, 0.0, 1.0)
 
-    # Suppress fire in clean planets -> dark shadow surface (or dim atmosphere rim near edge)
-    clean_full = grid_raw.copy()
-    near_rim = (np.abs(d1_px - PLANET_RADIUS_PX) < 16.0) | (np.abs(d2_px - PLANET_RADIUS_PX) < 16.0)
-    clean_full[fire_mask & (~near_rim)] = np.array([10.0, 12.0, 16.0], dtype=np.float32)
-    clean_full[fire_mask & near_rim] = np.array([28.0, 56.0, 78.0], dtype=np.float32)
+    # Rich Earth Oceans (vivid cobalt/blue marble -> dark navy night side)
+    ocean_depth = np.clip(0.5 + 0.5 * detail, 0.0, 1.0)
+    pr = 20.0 + 22.0 * ocean_depth
+    pg = 76.0 + 54.0 * ocean_depth
+    pb = 172.0 + 70.0 * ocean_depth
 
-    # Exact circular masks for Planet 1 & Planet 2 (split overlap cleanly by bisecting plane)
-    in_c1 = d1_px <= PLANET_RADIUS_PX + 4.0
-    in_c2 = d2_px <= PLANET_RADIUS_PX + 4.0
-    closer_to_p1 = d1_px <= d2_px
+    # Earth Landmasses: lush green (forest/plains) vs warm tan/ochre (deserts)
+    v = np.clip(0.5 + 0.5 * detail, 0.0, 1.0)
+    green_r = 46.0 + 38.0 * v
+    green_g = 136.0 + 48.0 * v
+    green_b = 56.0 + 22.0 * v
 
-    mask_p1 = in_c1 & ((~in_c2) | closer_to_p1)
-    mask_p2 = in_c2 & ((~in_c1) | (~closer_to_p1))
+    tan_r = 186.0 + 26.0 * v
+    tan_g = 160.0 + 24.0 * v
+    tan_b = 104.0 + 20.0 * v
 
-    # Feather outer 2px softly so sphere edges stay smooth
-    planet_1 = np.zeros_like(clean_full)
-    planet_2 = np.zeros_like(clean_full)
-    planet_1[mask_p1] = clean_full[mask_p1]
-    planet_2[mask_p2] = clean_full[mask_p2]
+    pr = np.where(is_land, green_r, pr)
+    pg = np.where(is_land, green_g, pg)
+    pb = np.where(is_land, green_b, pb)
 
-    # Also capture any stray debris/sparks OUTSIDE both spheres into the fire layer
-    outside_both = (~in_c1) & (~in_c2) & (compute_luminance(grid_raw) >= SHADOW_THRESHOLD)
-    impact_fire_layer[outside_both] = grid_raw[outside_both]
+    pr = np.where(is_desert, tan_r, pr)
+    pg = np.where(is_desert, tan_g, pg)
+    pb = np.where(is_desert, tan_b, pb)
 
-    return planet_1, planet_2, clean_full, impact_fire_layer
+    # Polar ice caps (Antarctica, Greenland, Arctic rim)
+    ice_r, ice_g, ice_b = 216.0, 232.0, 248.0
+    pr = np.where(is_polar, ice_r, pr)
+    pg = np.where(is_polar, ice_g, pg)
+    pb = np.where(is_polar, ice_b, pb)
+
+    # Apply directional solar shading (keeps crisp night shadow, readable continents)
+    shade = 0.05 + 0.95 * (diffuse ** 1.12)
+    pr *= shade
+    pg *= shade
+    pb *= shade
+
+    # Subtle wispy white clouds (won't cover continents!)
+    cloud_alpha = np.clip((clouds - 0.14) / 0.34, 0.0, 1.0) * CLOUD_AMOUNT * (diffuse ** 1.1)
+    pr = pr * (1.0 - cloud_alpha) + 232.0 * cloud_alpha
+    pg = pg * (1.0 - cloud_alpha) + 240.0 * cloud_alpha
+    pb = pb * (1.0 - cloud_alpha) + 252.0 * cloud_alpha
+
+    # Golden city lights on twilight / dark continent edges
+    twilight = np.clip(1.0 - np.abs(ndotl - 0.04) / 0.34, 0.0, 1.0)
+    city_cutoff = 0.72 - CITY_LIGHT_DENSITY * 0.22
+    is_city = is_land & (~is_polar) & (twilight > 0.15) & (city_noise > city_cutoff)
+    c_str = np.clip((city_noise[is_city] - city_cutoff) / 0.32, 0.45, 1.0)
+    pr[is_city] = np.clip(210.0 + 45.0 * c_str, 0.0, 255.0)
+    pg[is_city] = np.clip(165.0 + 55.0 * c_str, 0.0, 235.0)
+    pb[is_city] = np.clip(55.0 + 40.0 * c_str, 0.0, 110.0)
+
+    # Razor-sharp ASCII Atmospheric Rim Light (NO blurry glow — pure colored chars on sphere edge!)
+    rn = r_norm[inside]
+    rim_start = 1.0 - ATMO_THICKNESS
+    rim_band = np.clip((rn - rim_start) / max(1e-4, ATMO_THICKNESS), 0.0, 1.0)
+    lit_rim = np.clip((ndotl + 0.30) / 0.85, 0.0, 1.0) ** 1.05
+    rim_a = (rim_band ** 1.02) * lit_rim * 0.98
+
+    # Crisp electric sky-blue -> icy cyan-white directly on the rim characters
+    rim_r = 86.0 + 148.0 * (rim_band ** 1.25)
+    rim_g = 198.0 + 54.0 * rim_band
+    rim_b = 255.0
+    pr = pr * (1.0 - rim_a) + rim_r * rim_a
+    pg = pg * (1.0 - rim_a) + rim_g * rim_a
+    pb = pb * (1.0 - rim_a) + rim_b * rim_a
+
+    # Keep outer edge cleanly bounded inside sphere radius R
+    rgb[inside, 0] = np.clip(pr, 0.0, 255.0)
+    rgb[inside, 1] = np.clip(pg, 0.0, 255.0)
+    rgb[inside, 2] = np.clip(pb, 0.0, 255.0)
+    return rgb
+
+
+def generate_impact_fire_layer(
+    rows: int = GRID_ROWS,
+    cols: int = GRID_COLS,
+    seed: int = 808,
+) -> np.ndarray:
+    """
+    Procedurally synthesizes the molten diagonal collision seam, white-hot core,
+    flickering orange corona, and stray ejected fire droplets between P1 & P2.
+    """
+    rr, cc = np.meshgrid(
+        np.arange(rows, dtype=np.float32),
+        np.arange(cols, dtype=np.float32),
+        indexing="ij",
+    )
+    p1x, p1y = P1_CENTER[0] * CELL_W, P1_CENTER[1] * CELL_H
+    p2x, p2y = P2_CENTER[0] * CELL_W, P2_CENTER[1] * CELL_H
+    px, py = cc * CELL_W, rr * CELL_H
+
+    d1 = np.hypot(px - p1x, py - p1y)
+    d2 = np.hypot(px - p2x, py - p2y)
+
+    ax = p2x - p1x
+    ay = p2y - p1y
+    alen = max(1e-6, math.hypot(ax, ay))
+    nx, ny = ax / alen, ay / alen
+    tx, ty = -ny, nx
+
+    mx = 0.5 * (p1x + p2x)
+    my = 0.5 * (p1y + p2y)
+    rel_x = px - mx
+    rel_y = py - my
+
+    along_axis = rel_x * nx + rel_y * ny
+    along_seam = rel_x * tx + rel_y * ty
+
+    zz = np.zeros_like(rr)
+    warp = _fbm_3d(cc * 0.14, rr * 0.16, zz, seed, octaves=4)
+    sparks = _value_noise_3d(cc * 0.45, rr * 0.45, zz + 1.7, seed + 55)
+
+    seam_width = 24.0 + 26.0 * np.exp(-((along_seam / 78.0) ** 2))
+    seam_dist = np.abs(along_axis + warp * 22.0) / np.maximum(1.0, seam_width)
+    seam_len = np.abs(along_seam) / 142.0
+
+    core = np.exp(-((seam_dist * 1.15) ** 2 + (seam_len * 1.25) ** 2))
+    corona = np.clip((1.0 - seam_dist * 0.65) * (1.0 - seam_len * 0.85), 0.0, 1.0)
+    corona = np.clip(corona + warp * 0.28, 0.0, 1.0)
+
+    in_overlap = (d1 <= PLANET_RADIUS_PX + 28.0) & (d2 <= PLANET_RADIUS_PX + 28.0)
+    jet_zone = (np.abs(along_axis) < 42.0) & (np.abs(along_seam) < 168.0) & (sparks > 0.36)
+    intensity = np.where(in_overlap, np.maximum(core * 1.25, corona * 0.92), 0.0)
+    intensity = np.where(jet_zone, np.maximum(intensity, (sparks - 0.30) * 1.45), intensity)
+    intensity = np.clip(intensity, 0.0, 1.0)
+
+    fire = np.zeros((rows, cols, 3), dtype=np.float32)
+    active = intensity > 0.14
+    t = np.clip((intensity[active] - 0.14) / 0.86, 0.0, 1.0)
+    fire[active, 0] = np.clip(165.0 + 135.0 * t, 0.0, 255.0)
+    fire[active, 1] = np.clip(38.0 + 215.0 * (t ** 1.15), 0.0, 248.0)
+    fire[active, 2] = np.clip(12.0 + 185.0 * (t ** 2.65), 0.0, 205.0)
+
+    outside_both = (d1 > PLANET_RADIUS_PX) & (d2 > PLANET_RADIUS_PX)
+    near_seam = (np.abs(along_axis) < 55.0) & (np.abs(along_seam) < 185.0)
+    ember = outside_both & near_seam & (sparks > 0.68)
+    fire[ember] = np.array([255.0, 145.0, 42.0], dtype=np.float32)
+    return fire
+
+
+def build_procedural_scene() -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Single-source procedural Earth scene builder (0% jump between Phase 1 and Phase 2)."""
+    planet_1 = generate_earth_planet(
+        center=P1_CENTER,
+        radius_px=PLANET_RADIUS_PX,
+        light_dir=(0.48, -0.34, 0.81),
+        center_lonlat=P1_CENTER_LONLAT,
+        seed=PLANET_1_SEED,
+    )
+    planet_2 = generate_earth_planet(
+        center=P2_CENTER,
+        radius_px=PLANET_RADIUS_PX,
+        light_dir=(0.50, -0.26, 0.82),
+        center_lonlat=P2_CENTER_LONLAT,
+        seed=PLANET_2_SEED,
+    )
+
+    clean_full = np.where(compute_luminance(planet_2)[..., None] >= SHADOW_THRESHOLD, planet_2, planet_1)
+    impact_fire_layer = generate_impact_fire_layer()
+
+    fire_active = compute_luminance(impact_fire_layer) >= SHADOW_THRESHOLD
+    grid_impact = clean_full.copy()
+    grid_impact[fire_active] = np.clip(
+        clean_full[fire_active] * 0.22 + impact_fire_layer[fire_active], 0.0, 255.0
+    )
+    return planet_1, planet_2, clean_full, impact_fire_layer, grid_impact
 
 
 def classify_and_enhance(rgb: np.ndarray, boost_land: bool = True) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-    Separates every grid cell into 4 categories while preserving deep black shadows:
-      MAT_EMPTY : lum < SHADOW_THRESHOLD (24) — NEVER boosted!
+    Separates every grid cell into Earth material categories:
+      MAT_EMPTY : lum < SHADOW_THRESHOLD (pure #030406 night space)
       MAT_FIRE  : intense orange/red/yellow collision fire
-      MAT_ATMO  : cool cyan-blue outer atmosphere rim (kept balanced)
-      MAT_LAND  : warm/green-brown continents & islands (boosted by LAND_BOOST & gamma 0.78)
-      MAT_CITY  : bright golden city-light clusters
-    Returns (mat_grid, enhanced_rgb, lum_grid).
+      MAT_ATMO  : bright icy cyan-blue crisp rim light characters
+      MAT_OCEAN : royal/cobalt blue ocean water
+      MAT_CITY  : bright golden city-light dots
+      MAT_LAND  : green forests, ochre deserts, polar ice caps
     """
     lum = compute_luminance(rgb)
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
@@ -311,41 +592,39 @@ def classify_and_enhance(rgb: np.ndarray, boost_land: bool = True) -> Tuple[np.n
     mat = np.zeros(lum.shape, dtype=np.uint8)
     out = rgb.copy()
 
-    # Keep deep shadow strictly pure black (#030406)
     active = lum >= SHADOW_THRESHOLD
     out[~active] = 0.0
 
-    # Atmosphere blue rim (cyan-blue dominant)
-    is_atmo = active & (((b > r * 1.22) & (b > 28.0)) | ((b > 185.0) & (b > r)))
-    # Collision fire & white-hot core
-    is_fire = active & (((r > b * 1.48) & (r > 135.0)) | ((r > 195.0) & (g > 165.0) & (r >= b)))
-    # Golden city lights inside continents
-    is_city = active & (~is_atmo) & (~is_fire) & (r > 145.0) & (g > 110.0) & (b < 115.0)
-    # Continents & islands (midtone warm/olive/brown — not shadow, not blue rim, not explosion)
-    is_land = active & (~is_atmo) & (~is_fire) & (~is_city)
+    # Collision fire & white-hot core (keeps warm Sahara/Arabia desert tan inside MAT_LAND!)
+    is_fire = active & (((r > b * 1.95) & (r > 155.0) & (r > g * 1.18)) | ((r > 228.0) & (g > 175.0) & (b < 145.0)))
+    # Crisp bright cyan atmospheric rim characters (distinct from deep ocean blue!)
+    is_atmo = active & (~is_fire) & (b > 180.0) & (g > 155.0) & (b > r * 1.08)
+    # Deep cobalt / sapphire ocean
+    is_ocean = active & (~is_fire) & (~is_atmo) & (b > r * 1.35) & (b > g * 1.12)
+    # Golden city lights inside dark continents
+    is_city = active & (~is_fire) & (~is_atmo) & (~is_ocean) & (r > 190.0) & (g > 145.0) & (b < 115.0)
+    # Earth continents, deserts & polar caps
+    is_land = active & (~is_fire) & (~is_atmo) & (~is_ocean) & (~is_city)
 
+    mat[is_ocean] = MAT_OCEAN
     mat[is_land] = MAT_LAND
     mat[is_city] = MAT_CITY
     mat[is_atmo] = MAT_ATMO
     mat[is_fire] = MAT_FIRE
 
     if boost_land:
-        # Selective Landmass Enhancement: gamma 0.78 + LAND_BOOST (1.45) + warm earthy contrast
         if np.any(is_land):
             l_rgb = np.clip(out[is_land] / 255.0, 0.0, 1.0)
             l_rgb = np.power(l_rgb, LAND_GAMMA) * 255.0 * LAND_BOOST
-            # Slight local saturation lift so olive/brown islands stand out clearly from dark oceans
             l_lum = (0.299 * l_rgb[:, 0] + 0.587 * l_rgb[:, 1] + 0.114 * l_rgb[:, 2])[:, None]
-            l_rgb = l_lum + (l_rgb - l_lum) * 1.18
-            out[is_land] = np.clip(l_rgb, 0.0, 235.0)
+            l_rgb = l_lum + (l_rgb - l_lum) * 1.16
+            out[is_land] = np.clip(l_rgb, 0.0, 248.0)
 
-        # Keep city lights crisp warm gold
+        if np.any(is_ocean):
+            out[is_ocean] = np.clip(out[is_ocean] * 1.05, 0.0, 230.0)
+
         if np.any(is_city):
-            out[is_city] = np.clip(out[is_city] * 1.18, 0.0, 255.0)
-
-        # Keep blue atmosphere sharp without overpowering nearby continents
-        if np.any(is_atmo):
-            out[is_atmo] = np.clip(out[is_atmo] * 0.94, 0.0, 240.0)
+            out[is_city] = np.clip(out[is_city] * 1.15, 0.0, 255.0)
 
     out_lum = compute_luminance(out)
     return mat, np.clip(out, 0.0, 255.0), out_lum
@@ -357,6 +636,8 @@ def pick_material_char(mat_id: int, lum_val: float) -> str:
         return FIRE_CHARS[min(len(FIRE_CHARS) - 1, max(1, int(round(lv * (len(FIRE_CHARS) - 1)))))]
     if mat_id == MAT_ATMO:
         return ATMO_CHARS[min(len(ATMO_CHARS) - 1, max(1, int(round(lv * (len(ATMO_CHARS) - 1)))))]
+    if mat_id == MAT_OCEAN:
+        return OCEAN_CHARS[min(len(OCEAN_CHARS) - 1, max(1, int(round(lv * (len(OCEAN_CHARS) - 1)))))]
     if mat_id == MAT_CITY:
         return CITY_CHARS[min(len(CITY_CHARS) - 1, int(round(lv * (len(CITY_CHARS) - 1))))]
     return LAND_CHARS[min(len(LAND_CHARS) - 1, max(1, int(round(lv * (len(LAND_CHARS) - 1)))))]
@@ -452,7 +733,7 @@ def build_voronoi_chunks(
     chunk_count: int = CHUNK_COUNT,
     seed: int = 123,
 ) -> List[VoronoiChunk]:
-    """Partitions active enhanced cells of `tabrakan` into 38 irregular Voronoi chunks."""
+    """Partitions active enhanced cells into 38 irregular Voronoi chunks."""
     rng = np.random.default_rng(seed)
     mat_grid, enh_rgb, lum_grid = classify_and_enhance(grid_impact, boost_land=True)
     ar, ac = np.nonzero(mat_grid != MAT_EMPTY)
@@ -656,20 +937,18 @@ class QuantizedGlyphCache:
 
 
 # ---------------------------------------------------------------------------
-# Single-Source Continuity Engine
+# Procedural Planetary Incursion Engine
 # ---------------------------------------------------------------------------
 
-class SingleSourceIncursionEngine:
+class ProceduralIncursionEngine:
     def __init__(self) -> None:
-        self.grid_impact = load_single_source_grid(find_asset_path(ASSET_KEYS["impact"]))
-
-        # Extract 2 clean circular planets + isolated Impact Fire Layer from ONE source
         (
             self.planet_1,
             self.planet_2,
             self.clean_full,
             self.impact_fire_layer,
-        ) = extract_clean_planets_and_fire(self.grid_impact)
+            self.grid_impact,
+        ) = build_procedural_scene()
 
         self.impact_dist, self.seam_dist, self.crack_field = build_damage_fields(GRID_ROWS, GRID_COLS)
         self.total_duration = PHASE_TIMES[4]
@@ -677,7 +956,6 @@ class SingleSourceIncursionEngine:
         self.pad_x = (WINDOW_W - GRID_COLS * CELL_W) // 2
         self.pad_y = (WINDOW_H - GRID_ROWS * CELL_H) // 2
 
-        # Phase 1 close starting centers (~INITIAL_GAP_CELLS away along the collision axis)
         vx = P2_CENTER[0] - P1_CENTER[0]
         vy = P2_CENTER[1] - P1_CENTER[1]
         vlen = max(1e-6, math.hypot(vx, vy))
@@ -691,7 +969,6 @@ class SingleSourceIncursionEngine:
             P2_CENTER[1] + uy * INITIAL_GAP_CELLS,
         )
 
-        # Build Voronoi chunks directly from the exact same `tabrakan` grid (with landmass boost!)
         self.chunks = build_voronoi_chunks(
             self.grid_impact, self.pad_x, self.pad_y, chunk_count=CHUNK_COUNT, seed=123
         )
@@ -711,6 +988,62 @@ class SingleSourceIncursionEngine:
         self.glow_surf = pygame.Surface((WINDOW_W, WINDOW_H))
         self.bloom_small_size = (WINDOW_W // 4, WINDOW_H // 4)
 
+        self.rim_glow_surf = pygame.Surface((WINDOW_W // 2, WINDOW_H // 2))
+        self.rim_pass1_size = (WINDOW_W // 4, WINDOW_H // 4)
+        self.rim_pass2_size = (
+            max(16, WINDOW_W // max(1, RIM_GLOW_SPREAD)),
+            max(10, WINDOW_H // max(1, RIM_GLOW_SPREAD)),
+        )
+        self._chunk_rim_cells = self._build_chunk_rim_index()
+
+    def _build_chunk_rim_index(self) -> list:
+        p1x = self.pad_x + P1_CENTER[0] * CELL_W
+        p1y = self.pad_y + P1_CENTER[1] * CELL_H
+        p2x = self.pad_x + P2_CENTER[0] * CELL_W
+        p2y = self.pad_y + P2_CENTER[1] * CELL_H
+        r_min = 0.88 * PLANET_RADIUS_PX
+        r_max = 1.04 * PLANET_RADIUS_PX
+
+        rim_entries = []
+        for ck_idx, ck in enumerate(self.chunks):
+            idxs = []
+            strengths = []
+            for i in range(ck.cells_x.size):
+                px = float(ck.cells_x[i])
+                py = float(ck.cells_y[i])
+                d1 = math.hypot(px - p1x, py - p1y)
+                d2 = math.hypot(px - p2x, py - p2y)
+                in_r1 = (r_min <= d1 <= r_max) and (d2 >= 0.88 * PLANET_RADIUS_PX)
+                in_r2 = (r_min <= d2 <= r_max) and (d1 >= 0.88 * PLANET_RADIUS_PX)
+                if not (in_r1 or in_r2):
+                    continue
+                if ck.orig_mat[i] != MAT_ATMO:
+                    continue
+                rr = float(ck.orig_rgb[i, 0])
+                gg = float(ck.orig_rgb[i, 1])
+                bb = float(ck.orig_rgb[i, 2])
+                lv = 0.299 * rr + 0.587 * gg + 0.114 * bb
+                ratio = max(d1 / PLANET_RADIUS_PX if in_r1 else 0.0, d2 / PLANET_RADIUS_PX if in_r2 else 0.0)
+                edge_n = max(0.0, min(1.0, (ratio - 0.88) / 0.12))
+                lum_n = max(0.0, min(1.0, (lv - 80.0) / 140.0))
+                idxs.append(i)
+                strengths.append((0.35 + 0.65 * lum_n) * (0.55 + 0.45 * edge_n))
+            if idxs:
+                rim_entries.append((ck_idx, idxs, strengths))
+        return rim_entries
+
+    @staticmethod
+    def _rim_halo_rgb(strength: float, gain: float) -> Tuple[int, int, int]:
+        s = max(0.0, min(1.0, strength))
+        cr, cg, cb = RIM_COLOR
+        low_r, low_g, low_b = cr * 0.46, cg * 0.74, cb * 0.90
+        hi_r, hi_g, hi_b = min(255.0, cr * 1.54), min(255.0, cg * 1.14), min(255.0, cb * 1.00)
+        return (
+            max(0, min(255, int((low_r + (hi_r - low_r) * s) * gain))),
+            max(0, min(255, int((low_g + (hi_g - low_g) * s) * gain))),
+            max(0, min(255, int((low_b + (hi_b - low_b) * s) * gain))),
+        )
+
     def _draw_grid(
         self,
         grid_rgb: np.ndarray,
@@ -719,17 +1052,76 @@ class SingleSourceIncursionEngine:
         bloom_enabled: bool,
         main_blits: list,
         glow_blits: list,
-    ) -> None:
+        planet_circles: Optional[list] = None,
+        rim_gain: float = 0.0,
+    ) -> bool:
         mat_grid, enh_rgb, lum_grid = classify_and_enhance(grid_rgb, boost_land=True)
         active_r, active_c = np.nonzero(mat_grid != MAT_EMPTY)
         if active_r.size == 0:
-            return
+            return False
+
         get_glyph = self.glyphs.get
-        rgb_int = np.clip(enh_rgb, 0, 255).astype(np.int32)
         off_x = int(round(self.pad_x + shake_x))
         off_y = int(round(self.pad_y + shake_y))
 
-        for r, c in zip(active_r.tolist(), active_c.tolist()):
+        # Crisp ASCII rim light (always active on sphere outer edges, NO blurry glow)
+        has_rim_halo = False
+        rim_mask = None
+        rim_strength = None
+        if planet_circles:
+            rr_idx = active_r.astype(np.float32)
+            cc_idx = active_c.astype(np.float32)
+            px_a = off_x + cc_idx * CELL_W
+            py_a = off_y + rr_idx * CELL_H
+
+            in_any_rim = np.zeros(active_r.size, dtype=bool)
+            best_ratio = np.zeros(active_r.size, dtype=np.float32)
+            dists = [(np.hypot(px_a - cx, py_a - cy), rad) for cx, cy, rad in planet_circles]
+            for i, (di, rad) in enumerate(dists):
+                if rad <= 1.0:
+                    continue
+                on_edge = (di >= 0.89 * rad) & (di <= 1.04 * rad)
+                for j, (dj, rad_j) in enumerate(dists):
+                    if j != i and rad_j > 1.0:
+                        on_edge &= (dj >= 0.88 * rad_j)
+                in_any_rim |= on_edge
+                best_ratio = np.where(on_edge, np.maximum(best_ratio, di / rad), best_ratio)
+
+            if np.any(in_any_rim):
+                ar_m = active_r[in_any_rim]
+                ac_m = active_c[in_any_rim]
+                mats_m = mat_grid[ar_m, ac_m]
+                lums_m = lum_grid[ar_m, ac_m]
+                is_lit_rim = (mats_m == MAT_ATMO) & (lums_m >= 95.0)
+                if np.any(is_lit_rim):
+                    rim_mask = np.zeros(active_r.size, dtype=bool)
+                    rim_mask[np.nonzero(in_any_rim)[0][is_lit_rim]] = True
+                    edge_n = np.clip((best_ratio - 0.89) / 0.11, 0.0, 1.0)
+                    lum_n = np.clip((lum_grid[active_r, active_c] - 95.0) / 140.0, 0.0, 1.0)
+                    rim_strength = (0.35 + 0.65 * lum_n) * (0.55 + 0.45 * edge_n)
+
+                    # Crisp cyan-white ASCII highlight directly on outer rim glyphs
+                    enh_rgb = enh_rgb.copy()
+                    r_idx = active_r[rim_mask]
+                    c_idx = active_c[rim_mask]
+                    ln = lum_n[rim_mask]
+                    en = edge_n[rim_mask]
+                    tr = 110.0 + (225.0 - 110.0) * ln
+                    tg = 205.0 + (246.0 - 205.0) * ln
+                    tb = 255.0
+                    w = np.clip((0.25 + 0.35 * ln) * (0.45 + 0.55 * en), 0.0, 0.62)
+                    enh_rgb[r_idx, c_idx, 0] = enh_rgb[r_idx, c_idx, 0] * (1.0 - w) + tr * w
+                    enh_rgb[r_idx, c_idx, 1] = enh_rgb[r_idx, c_idx, 1] * (1.0 - w) + tg * w
+                    enh_rgb[r_idx, c_idx, 2] = enh_rgb[r_idx, c_idx, 2] * (1.0 - w) + tb * w
+                    has_rim_halo = RIM_GLOW_ENABLED and rim_gain > 0.01
+
+        rgb_int = np.clip(enh_rgb, 0, 255).astype(np.int32)
+        rim_surf = self.rim_glow_surf
+        rim_draw_circle = pygame.draw.circle
+        if has_rim_halo:
+            rim_surf.fill((0, 0, 0))
+
+        for k, (r, c) in enumerate(zip(active_r.tolist(), active_c.tolist())):
             m = int(mat_grid[r, c])
             lv = float(lum_grid[r, c])
             ch = pick_material_char(m, lv)
@@ -738,8 +1130,12 @@ class SingleSourceIncursionEngine:
             if -CELL_W < px < WINDOW_W and -CELL_H < py < WINDOW_H:
                 g_surf = get_glyph(ch, int(rgb_int[r, c, 0]), int(rgb_int[r, c, 1]), int(rgb_int[r, c, 2]))
                 main_blits.append((g_surf, (px, py)))
-                if bloom_enabled and m in (MAT_FIRE, MAT_ATMO, MAT_CITY) and lv >= BLOOM_LUM_CUTOFF:
+                if bloom_enabled and m in (MAT_FIRE, MAT_CITY) and lv >= BLOOM_LUM_CUTOFF:
                     glow_blits.append((g_surf, (px, py)))
+                if has_rim_halo and rim_mask is not None and rim_mask[k]:
+                    hcol = self._rim_halo_rgb(float(rim_strength[k]), rim_gain)
+                    rim_draw_circle(rim_surf, hcol, ((px + 4) >> 1, (py + 4) >> 1), 3)
+        return has_rim_halo
 
     def render(self, screen: pygame.Surface, t: float, bloom_enabled: bool = BLOOM_ENABLED) -> str:
         t0, t1, t2, t3, t4 = PHASE_TIMES
@@ -750,6 +1146,8 @@ class SingleSourceIncursionEngine:
         get_glyph = self.glyphs.get
         main_blits = []
         glow_blits = []
+        has_rim_glow = False
+        rim_pulse = 1.0 + 0.06 * math.sin(t * 2.0)
         shake_x = 0.0
         shake_y = 0.0
         flash_alpha = 0.0
@@ -779,7 +1177,7 @@ class SingleSourceIncursionEngine:
                     (get_glyph(st.char, int(st.color[0] * tw), int(st.color[1] * tw), int(st.color[2] * tw)), (int(sx), int(sy)))
                 )
 
-        # ---- PHASE 1: CLEAN SINGLE-SOURCE OPPOSING APPROACH (0.0s - 5.5s) ----
+        # ---- PHASE 1: SLOW OPPOSING APPROACH (0.0s - 5.5s) ----
         if t < t1:
             e = ease_in_out_sine((t - t0) / (t1 - t0))
             s1 = P1_START_SCALE + (1.0 - P1_START_SCALE) * e
@@ -792,13 +1190,28 @@ class SingleSourceIncursionEngine:
 
             lay1 = transform_around(self.planet_1, P1_CENTER[0], P1_CENTER[1], x1, y1, s1)
             lay2 = transform_around(self.planet_2, P2_CENTER[0], P2_CENTER[1], x2, y2, s2)
-            # Planet 2 closer during approach -> composites cleanly over Planet 1
             grid = np.where(compute_luminance(lay2)[..., None] >= SHADOW_THRESHOLD, lay2, lay1)
 
-            is_blue = (grid[..., 2] > grid[..., 0] * 1.15) & (grid[..., 2] > 35.0)
+            # Subtle breathing shimmer on crisp cyan rim chars (no blur!)
+            is_blue = (grid[..., 2] > 175.0) & (grid[..., 1] > 145.0) & (grid[..., 2] > grid[..., 0] * 1.15)
             shimmer = 1.0 + 0.08 * np.sin(t * 2.5 + self.shimmer_phase)
             grid[is_blue] *= shimmer[is_blue, None]
-            self._draw_grid(np.clip(grid, 0.0, 255.0), shake_x, shake_y, bloom_enabled, main_blits, glow_blits)
+            off_x = int(round(self.pad_x + shake_x))
+            off_y = int(round(self.pad_y + shake_y))
+            planet_circles = [
+                (off_x + x1 * CELL_W, off_y + y1 * CELL_H, PLANET_RADIUS_PX * s1),
+                (off_x + x2 * CELL_W, off_y + y2 * CELL_H, PLANET_RADIUS_PX * s2),
+            ]
+            has_rim_glow = self._draw_grid(
+                np.clip(grid, 0.0, 255.0),
+                shake_x,
+                shake_y,
+                bloom_enabled,
+                main_blits,
+                glow_blits,
+                planet_circles=planet_circles,
+                rim_gain=RIM_GLOW_INTENSITY * rim_pulse,
+            )
             phase_label = "PHASE 1: SLOW APPROACH"
 
         # ---- PHASE 2: 0% JUMP IMPACT — FADE-IN FIRE LAYER + MAGMA CRACKS (5.5s - 9.0s) ----
@@ -806,21 +1219,17 @@ class SingleSourceIncursionEngine:
             local_t = t - t1
             u = local_t / (t2 - t1)
 
-            # Fade in the isolated Impact Fire Layer (0.0 -> 1.0 over 0.4s) right onto clean_full
             fire_alpha = min(1.0, local_t / FIRE_FADE_IN_DURATION)
             grid = self.clean_full + self.impact_fire_layer * fire_alpha
-            # Preserve exact original pixels where fire_alpha == 1.0
             if fire_alpha >= 1.0:
                 grid = self.grid_impact.copy()
 
             active = compute_luminance(grid) >= SHADOW_THRESHOLD
-            # Heat the diagonal collision seam progressively (orange -> yellow -> white)
             seam_band = np.exp(-((self.seam_dist / (0.045 + 0.085 * u)) ** 2))
             heat_seam = seam_band * u * 0.90
             hot_col = np.array([255.0, 195.0 + 55.0 * u, 80.0 + 130.0 * (u ** 1.5)], dtype=np.float32)
             grid[active] = grid[active] * (1.0 - heat_seam[active, None]) + hot_col * heat_seam[active, None]
 
-            # Procedural magma cracks spreading into both planets
             damage_r = 0.14 + 0.54 * (u ** 1.15)
             crack_mask = active & (self.impact_dist < damage_r) & (self.crack_field > (0.79 - 0.28 * u))
             flick = 0.62 + 0.38 * np.sin(t * 20.0 + self.flicker_phase)
@@ -828,15 +1237,32 @@ class SingleSourceIncursionEngine:
             m_rgb = np.stack([np.full_like(ch, 255.0), 85.0 + 160.0 * ch, 20.0 + 150.0 * (ch ** 2)], axis=-1)
             grid[crack_mask] = m_rgb[crack_mask] * flick[crack_mask, None]
 
-            self._draw_grid(np.clip(grid, 0.0, 255.0), shake_x, shake_y, bloom_enabled, main_blits, glow_blits)
+            off_x = int(round(self.pad_x + shake_x))
+            off_y = int(round(self.pad_y + shake_y))
+            planet_circles = [
+                (off_x + P1_CENTER[0] * CELL_W, off_y + P1_CENTER[1] * CELL_H, PLANET_RADIUS_PX),
+                (off_x + P2_CENTER[0] * CELL_W, off_y + P2_CENTER[1] * CELL_H, PLANET_RADIUS_PX),
+            ]
+            has_rim_glow = self._draw_grid(
+                np.clip(grid, 0.0, 255.0),
+                shake_x,
+                shake_y,
+                bloom_enabled,
+                main_blits,
+                glow_blits,
+                planet_circles=planet_circles,
+                rim_gain=RIM_GLOW_INTENSITY * rim_pulse,
+            )
             phase_label = "PHASE 2: BUILDING PRESSURE"
 
         # ---- PHASE 3 & 4: VORONOI CHUNK SHATTER & COOLING AFTERMATH (9.0s - 17.0s) ----
         else:
             exp_t = t - t2
             phase_label = "PHASE 3: CHUNK SHATTER" if t < t3 else "PHASE 4: DRIFTING DEBRIS"
+            rim_fade = max(0.0, 1.0 - exp_t / RIM_FADE_DURATION) if RIM_GLOW_ENABLED else 0.0
+            rim_chunk_offsets = {}
 
-            for ck in self.chunks:
+            for ck_idx, ck in enumerate(self.chunks):
                 tau = max(0.0, exp_t - ck.release_delay)
                 if tau > 0.0:
                     disp = (1.0 - math.exp(-ck.drag * tau)) / ck.drag
@@ -847,6 +1273,8 @@ class SingleSourceIncursionEngine:
                     dx = shake_x
                     dy = shake_y
                     cool = 0.0
+                if rim_fade > 0.01:
+                    rim_chunk_offsets[ck_idx] = (dx, dy)
 
                 flash_w = ck.hot_flash_bias * math.exp(-exp_t * 1.45) * 0.72
                 cool_rgb = cooling_palette(cool)
@@ -873,8 +1301,23 @@ class SingleSourceIncursionEngine:
                         ch = step_down_char(ck.orig_chars[i], cool) if tau > 0.0 else ck.orig_chars[i]
                         g_surf = get_glyph(ch, rr, gg, bb_i)
                         main_blits.append((g_surf, (px, py)))
-                        if bloom_enabled and (flash_w > 0.18 or (ck.orig_mat[i] in (MAT_FIRE, MAT_ATMO) and cool < 0.25)):
+                        if bloom_enabled and (flash_w > 0.25 or (ck.orig_mat[i] == MAT_FIRE and cool < 0.25)):
                             glow_blits.append((g_surf, (px, py)))
+
+            if rim_fade > 0.01 and self._chunk_rim_cells:
+                rim_gain = RIM_GLOW_INTENSITY * rim_fade
+                self.rim_glow_surf.fill((0, 0, 0))
+                rim_draw_circle = pygame.draw.circle
+                for ck_idx, idxs, strengths in self._chunk_rim_cells:
+                    ck = self.chunks[ck_idx]
+                    dx, dy = rim_chunk_offsets[ck_idx]
+                    for i, st_val in zip(idxs, strengths):
+                        px = int(ck.cells_x[i] + dx)
+                        py = int(ck.cells_y[i] + dy)
+                        if -CELL_W < px < WINDOW_W and -CELL_H < py < WINDOW_H:
+                            hcol = self._rim_halo_rgb(st_val, rim_gain)
+                            rim_draw_circle(self.rim_glow_surf, hcol, ((px + 4) >> 1, (py + 4) >> 1), 3)
+                has_rim_glow = True
 
         # 2. Phase 2 Seam Sparks
         if t1 <= t < t2 + 0.9:
@@ -932,6 +1375,13 @@ class SingleSourceIncursionEngine:
         if main_blits:
             screen.blits(main_blits, doreturn=False)
 
+        if RIM_GLOW_ENABLED and has_rim_glow:
+            rim_p1 = pygame.transform.smoothscale(self.rim_glow_surf, self.rim_pass1_size)
+            rim_p2 = pygame.transform.smoothscale(rim_p1, self.rim_pass2_size)
+            rim_p3 = pygame.transform.smoothscale(rim_p2, (WINDOW_W // 2, WINDOW_H // 2))
+            rim_up = pygame.transform.smoothscale(rim_p3, (WINDOW_W, WINDOW_H))
+            screen.blit(rim_up, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+
         if bloom_enabled and glow_blits:
             self.glow_surf.blits(glow_blits, doreturn=False)
             bloom_small = pygame.transform.smoothscale(self.glow_surf, self.bloom_small_size)
@@ -954,11 +1404,11 @@ class SingleSourceIncursionEngine:
 
 def run_app() -> None:
     pygame.init()
-    pygame.display.set_caption("Planetary Incursion - Single-Source Continuity")
+    pygame.display.set_caption("Planetary Incursion - Procedural Earth ASCII")
     screen = pygame.display.set_mode((WINDOW_W, WINDOW_H))
     hud_font = pygame.font.SysFont("consolas", 13) or pygame.font.Font(None, 15)
 
-    engine = SingleSourceIncursionEngine()
+    engine = ProceduralIncursionEngine()
     clock = pygame.time.Clock()
 
     running = True
@@ -1014,7 +1464,7 @@ def run_app() -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Planetary Incursion - Single-Source Continuity")
+    parser = argparse.ArgumentParser(description="Planetary Incursion - Procedural Earth ASCII")
     parser.add_argument("--save-times", type=str, default="", help="Export PNGs at timestamps (e.g. 0.4,5.4,5.9,8.2,9.8)")
     args = parser.parse_args()
 
@@ -1022,7 +1472,7 @@ def main() -> None:
         os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
         pygame.init()
         screen = pygame.Surface((WINDOW_W, WINDOW_H))
-        engine = SingleSourceIncursionEngine()
+        engine = ProceduralIncursionEngine()
         for raw in args.save_times.split(","):
             ts = float(raw.strip())
             engine.render(screen, ts, bloom_enabled=BLOOM_ENABLED)
